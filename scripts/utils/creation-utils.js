@@ -1142,6 +1142,26 @@ export async function createNoteFromEntry(entry, { x: dropX = null, y: dropY = n
         revealId: entry.id,
       },
     });
+  } else if (entry.kind === "audio" || entry.kind === "video") {
+    const video = entry.kind === "video";
+    const src = entry.src ?? fromUuidSync(entry.sourceUuid, { strict: false })?.path;
+    if (!src) return ui.notifications.warn("Investigation Board: this clue has no media file.");
+    const { width } = getNoteDimensions("media");
+    const height = Math.round(width * (video ? 0.571 : 0.74));
+    data = buildNoteCreateData({
+      ...place(width, height), width, height,
+      fillColor: "#000000", fillAlpha: 0.001,
+      flags: {
+        type: "media",
+        text: entry.label,
+        image: video ? getRandomVideoImage() : getRandomCassetteImage(),
+        mediaMode: entry.kind,
+        [video ? "videoPath" : "audioPath"]: src,
+        ...(video ? { pinColor: "none", videoFormat: "crt" } : {}),
+        linkedObject: "",
+        revealId: entry.id,
+      },
+    });
   }
   if (!data) return;
 

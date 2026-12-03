@@ -2,6 +2,8 @@ import { createNoteFromEntry } from "../utils/creation-utils.js";
 import {
   KIND_ICONS, getEntries, getEntry, getGroups, collectNotes,
   addDocuments, updateEntry, removeEntry, moveEntry, setRevealed, markerInfo, cycleDiscovery,
+  canShowEntry, showEntryToPlayers, resetDiscovery,
+  panToEntry, openEntrySource,
   exportCaseFiles, importCaseFiles,
   createGroup, updateGroup, removeGroup,
 } from "../utils/case-files.js";
@@ -12,7 +14,7 @@ const TextEditor = () => foundry.applications.ux.TextEditor.implementation;
 /** Drag payload type for a Case Files row (to the canvas or to another group). */
 export const CASE_ENTRY_DRAG = "IBCaseEntry";
 
-const DROPPABLE = ["Actor", "Item", "Scene", "JournalEntry", "JournalEntryPage", "Folder"];
+const DROPPABLE = ["Actor", "Item", "Scene", "JournalEntry", "JournalEntryPage", "Folder", "PlaylistSound"];
 
 /**
  * Row order inside each group. Groups themselves always stay (in the GM's order);
@@ -24,7 +26,7 @@ const SORT_MODES = [
   { id: "alpha", icon: "fa-arrow-down-a-z", tooltip: "Alphabetical" },
 ];
 
-const KIND_ORDER = ["actor", "item", "scene", "image", "text"];
+const KIND_ORDER = ["actor", "item", "scene", "image", "text", "audio", "video"];
 
 const byLabel = (a, b) => (a.label ?? "").localeCompare(b.label ?? "", game.i18n.lang, { sensitivity: "base", numeric: true });
 const byKind = (a, b) => (KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind)) || byLabel(a, b);
@@ -58,6 +60,9 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
       panTo: CaseFiles.#onPanTo,
       cycleDiscovery: CaseFiles.#onCycleDiscovery,
       toggleGroupDiscovery: CaseFiles.#onToggleGroupDiscovery,
+      resetGroup: CaseFiles.#onResetGroup,
+      resetAll: () => resetDiscovery(),
+      showToPlayers: CaseFiles.#onShowToPlayers,
       exportFiles: () => exportCaseFiles(),
       importFiles: CaseFiles.#onImport,
       setSort: CaseFiles.#onSetSort,
@@ -85,7 +90,6 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
   #ungroupedCollapsed = false;
   #filter = "";
   #focusAfterRender = null;
-  #panIndex = new Map();
 
   /* -------------------------------------------- */
 
@@ -95,13 +99,15 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
     const mode = CaseFiles.#sortMode();
     const order = list => (SORTERS[mode] ? [...list].sort(SORTERS[mode]) : list);
     const view = e => {
-      const missing = !fromUuidSync(e.sourceUuid, { strict: false });
+      // Bare media files have no source document, so they can't go missing this way.
+      const missing = !!e.sourceUuid && !fromUuidSync(e.sourceUuid, { strict: false });
       return {
         ...e,
         icon: KIND_ICONS[e.kind] ?? "fa-file",
         noteCount: notes.get(e.id)?.length ?? 0,
         partial: e.kind === "actor" && e.revealed && !!e.unnamed,
         marker: markerInfo(e),
+        canShow: canShowEntry(e) && !missing,
         missing,
         showComment: !!e.comment || this.#openComments.has(e.id),
         search: `${e.label} ${e.comment ?? ""}`.toLowerCase(),
@@ -132,6 +138,7 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
       sections,
       sorts: SORT_MODES.map(m => ({ ...m, active: m.id === mode })),
       empty: entries.length === 0 && groups.length === 0,
+      anyRevealed: entries.some(e => e.revealed),
       filter: this.#filter,
     };
   }
@@ -305,7 +312,7 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
       return moveEntry(data.entryId, groupId, manual ? beforeId : null);
     }
     if (!data?.uuid || !DROPPABLE.includes(data.type)) {
-      return ui.notifications.warn("Investigation Board: drop Actors, Items, Scenes, Journals, pages or Folders.");
+      return ui.notifications.warn("Investigation Board: drop Actors, Items, Scenes, Journals, pages, sounds or Folders.");
     }
     const doc = await fromUuid(data.uuid);
     if (doc) await addDocuments([doc], groupId);
@@ -358,11 +365,7 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onOpenSource(event, target) {
-    const entry = getEntry(target.closest("[data-entry-id]")?.dataset.entryId);
-    const doc = entry && await fromUuid(entry.sourceUuid);
-    if (!doc) return ui.notifications.warn("Investigation Board: the source document no longer exists.");
-    if (doc.documentName === "JournalEntryPage") return doc.parent.sheet.render(true, { pageId: doc.id });
-    doc.sheet.render(true);
+    await openEntrySource(getEntry(target.closest("[data-entry-id]")?.dataset.entryId));
   }
 
   /**
@@ -400,12 +403,26 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
    * reveal (not full discovery), so a partially discovered actor keeps its name withheld.
    */
   static async #onToggleGroupDiscovery(event, target) {
-    const groupId = target.closest("[data-group-id]")?.dataset.groupId || "";
-    const list = getEntries().filter(e => groupId
-      ? e.groupId === groupId
-      : !this.#isKnownGroup(e.groupId));
+    const list = this.#groupEntries(target);
     if (!list.length) return;
     await setRevealed(list.map(e => e.id), !list.every(e => e.revealed));
+  }
+
+  /** Reset a group: every entry back to not discovered (actors included, whatever their level). */
+  static async #onResetGroup(event, target) {
+    const list = this.#groupEntries(target);
+    if (list.length) await resetDiscovery(list.map(e => e.id));
+  }
+
+  /** Foundry's "Show to Players" for the row's picture; discovers a hidden entry first. */
+  static async #onShowToPlayers(event, target) {
+    await showEntryToPlayers(target.closest("[data-entry-id]")?.dataset.entryId);
+  }
+
+  /** Entries of the group (or "Ungrouped") section containing `target`. */
+  #groupEntries(target) {
+    const groupId = target.closest("[data-group-id]")?.dataset.groupId || "";
+    return getEntries().filter(e => groupId ? e.groupId === groupId : !this.#isKnownGroup(e.groupId));
   }
 
   static async #onRemoveEntry(event, target) {
@@ -414,17 +431,6 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Pan to the entry's notes, cycling through them on repeated clicks (current scene first). */
   static async #onPanTo(event, target) {
-    const entryId = target.closest("[data-entry-id]")?.dataset.entryId;
-    const entry = getEntry(entryId);
-    if (!entry) return;
-    const list = (collectNotes([entry]).get(entryId) ?? [])
-      .sort((a, b) => (b.scene === canvas.scene) - (a.scene === canvas.scene));
-    if (!list.length) return;
-    const i = (this.#panIndex.get(entryId) ?? -1) + 1;
-    this.#panIndex.set(entryId, i);
-    const { scene, drawing } = list[i % list.length];
-    if (scene !== canvas.scene) await scene.view();
-    const { width = 0, height = 0 } = drawing.shape ?? {};
-    canvas.animatePan({ x: drawing.x + width / 2, y: drawing.y + height / 2 });
+    await panToEntry(getEntry(target.closest("[data-entry-id]")?.dataset.entryId));
   }
 }

@@ -28,7 +28,12 @@ export const KIND_ICONS = {
   actor: "fa-user",
   item: "fa-suitcase",
   scene: "fa-map",
+  audio: "fa-volume-high",
+  video: "fa-film",
 };
+
+/** Kinds whose content is a media file (`entry.src`): a PlaylistSound, or a bare file. */
+const MEDIA_KINDS = new Set(["audio", "video"]);
 
 /* -------------------------------------------- */
 /*  Reading                                     */
@@ -66,6 +71,37 @@ function linkedUuid(flags) {
 }
 
 /**
+ * The file a media note plays, by mode: `{kind: "audio"|"video", src}`, or null when it
+ * isn't a media note or has no file yet. Media notes match their entry by this file.
+ */
+function mediaOf(flags) {
+  if (flags?.type !== "media") return null;
+  const video = (flags.mediaMode ?? (flags.videoPath ? "video" : "audio")) === "video";
+  const src = video ? flags.videoPath : flags.audioPath;
+  return src ? { kind: video ? "video" : "audio", src } : null;
+}
+const mediaKey = (kind, src) => `${kind}:${src}`;
+
+/** What makes an entry unique: its source document, or (bare media files) its file. */
+function identityOf(entry) {
+  return entry?.sourceUuid || (entry?.src ? mediaKey(entry.kind, entry.src) : null);
+}
+
+/**
+ * The key a journal clue control (`@Clue[key]`, image hotspot) stores for an entry: the
+ * source UUID, which survives export/import, or the entry id for a bare media file.
+ */
+export function clueKey(entry) {
+  return entry.sourceUuid || entry.id;
+}
+
+/** Entry a clue key points at (entry id first, then source UUID), or null. */
+export function resolveClue(key) {
+  if (!key) return null;
+  return getEntry(key) ?? findEntryBySource(key);
+}
+
+/**
  * How far players have discovered an entry: "hidden" (notes hidden), "partial" (actors
  * only: notes shown, name withheld as "???") or "full".
  * @param {object|null} entry
@@ -83,11 +119,16 @@ export function discoveryOf(entry) {
 export function collectNotes(entries = getEntries()) {
   const byId = new Map(entries.map(e => [e.id, []]));
   const byUuid = new Map(entries.filter(e => e.sourceUuid).map(e => [e.sourceUuid, e.id]));
+  const bySrc = new Map(entries.filter(e => MEDIA_KINDS.has(e.kind) && e.src).map(e => [mediaKey(e.kind, e.src), e.id]));
   for (const scene of game.scenes) {
     for (const drawing of scene.drawings) {
       const flags = drawing.flags?.[MODULE_ID];
       if (!flags?.type) continue;
-      const id = byId.has(flags.revealId) ? flags.revealId : byUuid.get(linkedUuid(flags));
+      let id = byId.has(flags.revealId) ? flags.revealId : byUuid.get(linkedUuid(flags));
+      if (!id && bySrc.size) {
+        const m = mediaOf(flags);
+        if (m) id = bySrc.get(mediaKey(m.kind, m.src));
+      }
       if (id) byId.get(id).push({ scene, drawing });
     }
   }
@@ -126,6 +167,7 @@ function kindOf(doc) {
     case "Actor": return "actor";
     case "Item": return "item";
     case "Scene": return "scene";
+    case "PlaylistSound": return "audio";
     case "JournalEntryPage": return ["image", "text"].includes(doc.type) ? doc.type : null;
     default: return null;
   }
@@ -157,8 +199,16 @@ function hash(str) {
  * @returns {Promise<boolean>} Whether anything changed
  */
 async function applySource(entry, source = null) {
+  if (!entry.sourceUuid) return false;   // a bare media file has no source document
   source ??= fromUuidSync(entry.sourceUuid, { strict: false });
   if (!source) return false;
+
+  if (MEDIA_KINDS.has(entry.kind)) {
+    const src = source.path;
+    if (!src || entry.src === src) return false;
+    entry.src = src;
+    return true;
+  }
 
   if (entry.kind === "text") {
     const text = stripHtml(source.text?.content || "");
@@ -236,7 +286,7 @@ export async function addDocuments(docs, groupId = null, { quiet = false } = {})
     built.push(entry);
   }
   if (!built.length) {
-    if (!quiet) ui.notifications.warn("Investigation Board: drop Actors, Items, Scenes, Journals or image/text pages.");
+    if (!quiet) ui.notifications.warn("Investigation Board: drop Actors, Items, Scenes, Journals, image/text pages or sounds.");
     return 0;
   }
 
@@ -350,7 +400,10 @@ async function pushLabel(entry) {
 /** Entry a note's flags belong to (made from it, or linked to its source), or null. */
 function entryOf(flags) {
   if (!flags?.type) return null;
-  return (flags.revealId && getEntry(flags.revealId)) || findEntryBySource(linkedUuid(flags));
+  const entry = (flags.revealId && getEntry(flags.revealId)) || findEntryBySource(linkedUuid(flags));
+  if (entry) return entry;
+  const m = mediaOf(flags);
+  return m ? getEntries().find(e => e.kind === m.kind && e.src === m.src) ?? null : null;
 }
 
 /** Entry whose name a note shows (matching note type), or null. */
@@ -424,7 +477,7 @@ export async function setRevealed(ids, revealed) {
   });
   if (!changed?.length) return;
   await syncNoteVisibility(changed);
-  await syncPageAccess(changed);
+  await syncAccess(changed);
 }
 
 /** Bring note `hidden` state in line with each entry's `revealed`. */
@@ -467,7 +520,39 @@ export async function setDiscovery(ids, level) {
     for (const e of changed) if (e.kind === "actor") await syncNoteNames(e);
   }
   await syncNoteVisibility(changed);
-  await syncPageAccess(changed);
+  await syncAccess(changed);
+}
+
+/** Sidebar access follows discovery: journal pages (Observer) and actors/items (Limited). */
+async function syncAccess(entries) {
+  await syncPageAccess(entries);
+  await syncDocAccess(entries);
+}
+
+/**
+ * Fully discovered actors and items show up in the players' sidebar: their
+ * `ownership.default` is raised to Limited (name, image, limited sheet). Hidden or
+ * partially discovered (name withheld) gives back the level they had before — but only
+ * if Case Files raised it and nobody changed it since. World documents only.
+ * @param {object[]} entries
+ */
+async function syncDocAccess(entries) {
+  const { LIMITED } = CONST.DOCUMENT_OWNERSHIP_LEVELS;
+  for (const e of entries) {
+    if (e.kind !== "actor" && e.kind !== "item") continue;
+    const doc = fromUuidSync(e.sourceUuid, { strict: false });
+    if (!doc || doc.pack || doc.parent || !["Actor", "Item"].includes(doc.documentName)) continue;
+    const show = discoveryOf(e) === "full";
+    const current = doc.ownership.default;
+    const prior = doc.getFlag(MODULE_ID, "priorDefault") ?? null;
+    if (show && current < LIMITED) {
+      await doc.update({ "ownership.default": LIMITED, [`flags.${MODULE_ID}.priorDefault`]: current });
+    } else if (!show && prior !== null) {
+      const update = { [`flags.${MODULE_ID}.priorDefault`]: null };
+      if (current === LIMITED) update["ownership.default"] = prior;
+      await doc.update(update);
+    }
+  }
 }
 
 /**
@@ -660,8 +745,8 @@ export async function importCaseFiles(json) {
   const inGroups = Object.values(payload.groups ?? {}).filter(g => g?.id);
 
   const result = await mutate(data => {
-    const known = new Set(Object.values(data.entries).map(e => e.sourceUuid).filter(Boolean));
-    const fresh = inEntries.filter(e => !e.sourceUuid || !known.has(e.sourceUuid));
+    const known = new Set(Object.values(data.entries).map(identityOf).filter(Boolean));
+    const fresh = inEntries.filter(e => !identityOf(e) || !known.has(identityOf(e)));
     const skipped = inEntries.length - fresh.length;
 
     // Groups: reuse one with the same id; otherwise create it if it gets entries (or was empty).
@@ -700,8 +785,8 @@ export async function importCaseFiles(json) {
 
   for (const e of result.added) if (e.kind === "actor") await syncNoteNames(e);
   await syncNoteVisibility(result.added);
-  // Only grant, never take away: an import shouldn't hide pages this world already shows.
-  await syncPageAccess(result.added.filter(e => e.revealed));
+  // Only grant, never take away: an import shouldn't hide what this world already shows.
+  await syncAccess(result.added.filter(e => e.revealed));
   for (const e of result.added) await syncEntry(e.id);
   return { added: result.added.length, skipped: result.skipped, groups: result.groups };
 }
@@ -718,7 +803,10 @@ async function propagate(entry) {
       if (drawing.flags?.[MODULE_ID]?.revealId !== entry.id) continue;
       const u = { _id: drawing.id };
       if (entry.kind === "text") u[`flags.${MODULE_ID}.text`] = composeEntryText(entry);
-      else if (entry.image) u[`flags.${MODULE_ID}.image`] = entry.image;
+      else if (MEDIA_KINDS.has(entry.kind)) {
+        if (!entry.src) continue;
+        u[`flags.${MODULE_ID}.${entry.kind}Path`] = entry.src;   // audioPath / videoPath
+      } else if (entry.image) u[`flags.${MODULE_ID}.image`] = entry.image;
       updates.push(u);
     }
     if (updates.length) await scene.updateEmbeddedDocuments("Drawing", updates, { ibReveal: true });
@@ -745,6 +833,7 @@ async function syncEntry(entryId) {
 export async function reconcileCaseFiles() {
   if (!isActiveGM()) return;
   await migrateLegacy();
+  await registerMediaNotes(game.scenes.contents.flatMap(s => s.drawings.contents));
   for (const entry of getEntries()) {
     await syncEntry(entry.id);
     await adoptOfflineLabel(getEntry(entry.id) ?? entry);
@@ -768,13 +857,210 @@ async function migrateLegacy() {
 }
 
 /* -------------------------------------------- */
+/*  Media notes (auto-registered)               */
+/* -------------------------------------------- */
+
+/**
+ * Every media note with a file belongs to a Case Files entry, so audio and video can be
+ * revealed like any other clue. A note linked to a PlaylistSound adds that sound; any
+ * other note adds a bare-file entry (`sourceUuid: null`, `src`) shared by every note
+ * playing the same file. Runs on the active GM only; new entries start revealed when
+ * all their notes are visible.
+ * @param {DrawingDocument[]} drawings
+ */
+async function registerMediaNotes(drawings) {
+  const sounds = new Set();
+  const files = new Map();
+  for (const drawing of drawings) {
+    const flags = drawing.flags?.[MODULE_ID];
+    const m = mediaOf(flags);
+    if (!m || entryOf(flags)) continue;
+    const uuid = linkedUuid(flags);
+    const linked = uuid ? fromUuidSync(uuid, { strict: false }) : null;
+    if (linked?.documentName === "PlaylistSound") { sounds.add(linked); continue; }
+    const key = mediaKey(m.kind, m.src);
+    if (!files.has(key)) {
+      const name = decodeURIComponent(m.src.split("/").pop() ?? "").replace(/\.[^.]+$/, "");
+      files.set(key, { ...m, label: (flags.text ?? "").trim() || name || "Untitled", image: flags.image ?? null, notes: [] });
+    }
+    files.get(key).notes.push(drawing);
+  }
+  if (sounds.size) await addDocuments([...sounds], null, { quiet: true });
+  if (!files.size) return;
+  await mutate(data => {
+    const known = new Set(Object.values(data.entries).map(identityOf).filter(Boolean));
+    let sort = nextSort(inGroup(data, null));
+    let added = 0;
+    for (const [key, f] of files) {
+      if (known.has(key)) continue;
+      const id = foundry.utils.randomID();
+      data.entries[id] = {
+        id, kind: f.kind, sourceUuid: null, src: f.src, label: f.label, image: f.image,
+        comment: "", revealed: f.notes.every(d => !d.hidden),
+        groupId: null, sort, addedAt: Date.now(), by: game.user.id,
+      };
+      sort += 10;
+      added++;
+    }
+    return added || SKIP;
+  });
+}
+
+// Notes arrive in bursts (playlist import, paste): register them in one pass.
+const pendingMedia = new Set();
+const flushMedia = foundry.utils.debounce(() => {
+  const list = [...pendingMedia];
+  pendingMedia.clear();
+  registerMediaNotes(list).catch(err => console.error("Investigation Board: media registration failed", err));
+}, 300);
+function queueMedia(drawing) {
+  if (!isActiveGM() || !mediaOf(drawing.flags?.[MODULE_ID])) return;
+  pendingMedia.add(drawing);
+  flushMedia();
+}
+
+/* -------------------------------------------- */
+/*  Clue actions (Case Files window, journals)  */
+/* -------------------------------------------- */
+
+/**
+ * One click on a clue control: step its entry to the next discovery level. A document
+ * not in Case Files yet is added first (quietly), like the directory menus do.
+ * @param {string} key - see `clueKey()`
+ */
+export async function cycleClue(key) {
+  const entry = await ensureClueEntry(key);
+  if (entry) return cycleDiscovery(entry.id);
+}
+
+/** The entry a clue key stands for, adding its document to Case Files (quietly) if needed. */
+async function ensureClueEntry(key) {
+  if (!isGM()) return null;
+  let entry = resolveClue(key);
+  if (!entry) {
+    const doc = key?.includes(".") ? await fromUuid(key) : null;
+    if (!doc) { ui.notifications.warn("Investigation Board: this clue's source no longer exists."); return null; }
+    await addDocuments([doc], null, { quiet: true });
+    entry = findEntryBySource(doc.uuid);
+    if (!entry) { ui.notifications.warn(`Investigation Board: "${doc.name}" can't be a Case Files clue.`); return null; }
+  }
+  return entry;
+}
+
+/* -------------------------------------------- */
+/*  Show to players                             */
+/* -------------------------------------------- */
+
+/** Kinds that have a picture to show (a scene shows its full background, not its thumbnail). */
+const SHOWABLE = new Set(["actor", "item", "scene", "image"]);
+export const canShowEntry = entry => SHOWABLE.has(entry?.kind);
+export const canShowKind = kind => SHOWABLE.has(kind);
+
+async function showImageOf(entry) {
+  const doc = entry.sourceUuid ? await fromUuid(entry.sourceUuid) : null;
+  if (entry.kind === "scene") return doc?.background?.src || doc?.thumb || entry.image || null;
+  return (doc && sourceImage(entry, doc)) || entry.image || null;
+}
+
+/**
+ * Foundry's "Show to Players" for an entry's picture, in one click: a hidden entry is
+ * discovered first (partially for actors, so the popout reads "???"; fully otherwise),
+ * an already discovered one keeps its level. The GM gets the same popout locally.
+ * @param {object|string} entryOrId
+ */
+export async function showEntryToPlayers(entryOrId) {
+  if (!isGM()) return;
+  let entry = typeof entryOrId === "string" ? getEntry(entryOrId) : entryOrId;
+  if (!canShowEntry(entry)) return;
+  const src = await showImageOf(entry);
+  if (!src) return ui.notifications.warn(`Investigation Board: "${entry.label}" has no image to show.`);
+  if (discoveryOf(entry) === "hidden") {
+    await setDiscovery(entry.id, entry.kind === "actor" ? "partial" : "full");
+    entry = getEntry(entry.id) ?? entry;
+  }
+  const title = discoveryOf(entry) === "partial" ? UNKNOWN : entry.label;
+  const popout = new foundry.applications.apps.ImagePopout({ src, showTitle: true, window: { title } });
+  popout.render(true);
+  popout.shareImage();
+}
+
+/** `showEntryToPlayers()` for a journal clue key (see `clueKey()`). */
+export async function showClue(key) {
+  const entry = await ensureClueEntry(key);
+  if (entry) return showEntryToPlayers(entry);
+}
+
+/** Back to square one: every given entry hidden from players (notes, pins, sidebar access). */
+export function resetDiscovery(ids = getEntries().map(e => e.id)) {
+  return setDiscovery(ids, "hidden");
+}
+
+const panIndex = new Map();
+
+/**
+ * Pan the canvas to an entry's notes, cycling through them on repeated calls (current
+ * scene first, switching scene when needed). Players only reach visible notes on the
+ * scene they're on. Works with a bare `{id, sourceUuid}` for documents not in Case Files.
+ * @returns {Promise<boolean>} Whether there was a note to pan to
+ */
+export async function panToEntry(entry) {
+  if (!entry?.id) return false;
+  let list = collectNotes([entry]).get(entry.id) ?? [];
+  if (!isGM()) list = list.filter(n => n.scene === canvas.scene && !n.drawing.hidden);
+  list.sort((a, b) => (b.scene === canvas.scene) - (a.scene === canvas.scene));
+  if (!list.length) return false;
+  const i = (panIndex.get(entry.id) ?? -1) + 1;
+  panIndex.set(entry.id, i);
+  const { scene, drawing } = list[i % list.length];
+  if (scene !== canvas.scene) await scene.view();
+  const { width = 0, height = 0 } = drawing.shape ?? {};
+  canvas.animatePan({ x: drawing.x + width / 2, y: drawing.y + height / 2 });
+  return true;
+}
+
+let previewSound = null;
+
+/**
+ * Open what an entry stands for: the sheet (a page opens inside its journal), a video
+ * note's player, or a local audio preview (a second call stops it). Players need at
+ * least Limited on the document.
+ */
+export async function openEntrySource(entry) {
+  if (!entry) return;
+  const doc = entry.sourceUuid ? await fromUuid(entry.sourceUuid) : null;
+  if (entry.sourceUuid && !doc) return ui.notifications.warn("Investigation Board: the source document no longer exists.");
+  if (doc && !isGM() && !doc.testUserPermission(game.user, "LIMITED")) return;
+
+  if (entry.kind === "video" && !doc) {
+    const note = (collectNotes([entry]).get(entry.id) ?? []).find(n => isGM() || !n.drawing.hidden);
+    if (!note) return ui.notifications.info("Investigation Board: no video note on the board for this clue yet.");
+    const { VideoPlayer } = await import("../apps/video-player.js");
+    return new VideoPlayer(note.drawing).render(true);
+  }
+  if (entry.kind === "audio") {
+    const src = doc?.path ?? entry.src;
+    if (previewSound?.playing) {
+      previewSound.stop();
+      const same = previewSound.src === src;
+      previewSound = null;
+      if (same) return;
+    }
+    if (src) previewSound = await foundry.audio.AudioHelper.play({ src, volume: 0.8 }, false);
+    return;
+  }
+  if (!doc) return;
+  if (doc.documentName === "JournalEntryPage") return doc.parent.sheet.render(true, { pageId: doc.id });
+  doc.sheet.render(true);
+}
+
+/* -------------------------------------------- */
 /*  Markers                                     */
 /* -------------------------------------------- */
 
 const MARKERS = {
   hidden: { icon: "fa-box-archive", cls: "", title: "In Case Files · not discovered" },
   partial: { icon: "fa-user-secret", cls: " is-partial", title: "Partially discovered · name hidden" },
-  full: { icon: "fa-eye", cls: " is-revealed", title: "Discovered by players" },
+  full: { icon: "fa-circle-check", cls: " is-revealed", title: "Discovered by players" },
 };
 
 // Clicking a marker steps the entry to its next level: actors cycle hidden → partial →
@@ -877,7 +1163,7 @@ function markJournalDirectory(app, html) {
     badge.className = `ib-case-count${all ? " is-revealed" : c.revealed ? " is-partial" : ""}`;
     badge.dataset.tooltip = `${c.count} of ${total} pages in Case Files · ${c.revealed} revealed`
       + ` · click to ${all ? "hide them all" : "discover them all"}`;
-    badge.innerHTML = `<i class="fa-solid ${all ? "fa-eye" : "fa-box-archive"}"></i> ${c.count}/${total}`;
+    badge.innerHTML = `<i class="fa-solid ${all ? "fa-circle-check" : "fa-box-archive"}"></i> ${c.count}/${total}`;
     asToggle(badge, () => setDiscovery(c.ids, all ? "hidden" : "full"));
     li.querySelector(".entry-name, .entry-title, a")?.after(badge);
   });
@@ -935,7 +1221,7 @@ function discoveryMenu(hook, resolve, { actor = false } = {}) {
       { label: "Partially Discovered", icon: "fa-solid fa-user-secret", visible: unlessOnly("partial"), onClick: discover("partial") },
       { label: "Fully Discovered", icon: "fa-solid fa-id-card", visible: unlessOnly("full"), onClick: discover("full") },
     ] : [
-      { label: "Discovered by Players", icon: "fa-solid fa-eye", visible: unlessOnly("full"), onClick: discover("full") },
+      { label: "Discovered by Players", icon: "fa-solid fa-circle-check", visible: unlessOnly("full"), onClick: discover("full") },
     ];
     items.push({
       label: "Hide from Players",
@@ -1006,6 +1292,14 @@ export function registerCaseHooks() {
   watch("updateActor", ["img", "prototypeToken"]);
   watch("updateItem", ["img"]);
   watch("updateScene", ["thumb", "background"]);
+  watch("updatePlaylistSound", ["path"]);
+
+  // Every media note with a file is a Case Files clue (active GM registers it).
+  Hooks.on("createDrawing", d => queueMedia(d));
+  Hooks.on("updateDrawing", (d, changes) => {
+    const f = changes.flags?.[MODULE_ID];
+    if (f && ("audioPath" in f || "videoPath" in f || "mediaMode" in f)) queueMedia(d);
+  });
 
   // Note counts in the window follow the board.
   const rerender = foundry.utils.debounce(() => {

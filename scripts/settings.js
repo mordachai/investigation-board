@@ -226,6 +226,18 @@ export const registerSettings = function() {
   });
 
   // -------------------------------------------------------------------------
+  // Journal Clues
+  // -------------------------------------------------------------------------
+  game.settings.register(MODULE_ID, "cluePhotoDefault", {
+    name: "Drop Clues as Photos",
+    hint: "Dropping a Case Files entry into a journal page makes a photo instead of a text link. Hold Alt while dropping to get the other one.",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: false
+  });
+
+  // -------------------------------------------------------------------------
   // Advanced
   // -------------------------------------------------------------------------
   game.settings.register(MODULE_ID, "characterNameKey", {
@@ -375,6 +387,7 @@ export const registerSettings = function() {
     };
     inject("autoScale",             "Scale & Layout");
     inject("showSelectionControls", "Selection & Interaction");
+    inject("cluePhotoDefault",      "Journal Clues");
     inject("characterNameKey",      "Advanced");
   });
 };

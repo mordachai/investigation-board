@@ -5,7 +5,7 @@ import { truncateText, resolvePinImage, getAvailablePinFiles, pickPinFileForDraw
 import { NotePreviewer } from "../apps/note-previewer.js";
 import { getEntry } from "../utils/case-files.js";
 import { VideoPlayer } from "../apps/video-player.js";
-import { drawAllConnectionLines, beginConnectionFrom, resetPinConnectionState, updateIncomingConnections } from "./connection-manager.js";
+import { drawAllConnectionLines, beginConnectionFrom, resetPinConnectionState, updateIncomingConnections, isBoardHidden, isInheritedHidden } from "./connection-manager.js";
 
 // v13 namespaced imports
 const Drawing = foundry.canvas.placeables.Drawing;
@@ -121,8 +121,8 @@ export class CustomDrawing extends Drawing {
     // Check if this is an investigation board note
     const noteData = this.document.flags?.[MODULE_ID];
     if (noteData?.type) {
-      // Hidden notes are invisible to non-GM users
-      if (this.document.hidden && !user.isGM) return false;
+      // Hidden notes (and pins attached only to hidden notes) are invisible to non-GM users
+      if (!user.isGM && isBoardHidden(this)) return false;
       return true;
     }
     // Fall back to default behavior for regular drawings
@@ -192,8 +192,20 @@ export class CustomDrawing extends Drawing {
    */
   _getTargetAlpha() {
     const noteData = this.document.flags?.[MODULE_ID];
-    if (noteData?.type && this.document.hidden && game.user.isGM) return 0.4;
+    if (noteData?.type && game.user.isGM && isBoardHidden(this)) return 0.4;
     return super._getTargetAlpha();
+  }
+
+  /**
+   * A pin attached by yarn only to hidden notes is hidden from players along with them
+   * (see isInheritedHidden() in connection-manager.js). Core's getter only knows the
+   * pin's own `hidden` flag.
+   */
+  get isVisible() {
+    const visible = super.isVisible;
+    if (!visible || game.user.isGM || this.isPreview || this.controlled) return visible;
+    if (this.document.flags?.[MODULE_ID]?.type === "pin" && isInheritedHidden(this)) return false;
+    return visible;
   }
 
   /**

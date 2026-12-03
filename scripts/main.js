@@ -18,6 +18,7 @@ import { initSocket, socket, collaborativeUpdate } from "./utils/socket-handler.
 import { SetupWarningDialog } from "./apps/setup-warning.js";
 import { CaseFiles, CASE_ENTRY_DRAG } from "./apps/case-files.js";
 import { registerCaseHooks, reconcileCaseFiles, getEntry, findEntryBySource } from "./utils/case-files.js";
+import { registerJournalClues } from "./utils/journal-clues.js";
 import { BatchEditDialog } from "./apps/batch-edit-dialog.js";
 import { registerApi } from "./api.js";
 import { getActorDisplayName, getDefaultInk } from "./utils/helpers.js";
@@ -363,6 +364,7 @@ Hooks.once("init", () => {
 
   registerSettings();
   registerCaseHooks();
+  registerJournalClues();
   registerApi(); // investigationBoard.* / game.modules.get("investigation-board").api
   CONFIG.Drawing.objectClass = CustomDrawing;
 

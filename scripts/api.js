@@ -5,7 +5,7 @@ import { createNoteFromEntry } from "./utils/creation-utils.js";
 import {
   getEntries, getEntry, getGroups, findEntryBySource, discoveryOf,
   addDocuments, removeEntry, setDiscovery, discoverDocuments, hideDocuments,
-  exportCaseFiles, importCaseFiles,
+  exportCaseFiles, importCaseFiles, showEntryToPlayers, resetDiscovery,
 } from "./utils/case-files.js";
 
 /**
@@ -117,6 +117,26 @@ const caseFiles = {
 
   /** Hide targets from players (their notes are hidden on every scene). */
   hide: targets => caseFiles.discover(targets, "hidden"),
+
+  /**
+   * Foundry's "Show to Players" for an entry's picture (actor/item/image; a scene shows
+   * its background). A hidden entry is discovered first: partially for actors, fully otherwise.
+   * @param {*} target
+   */
+  async show(target) {
+    const e = entryOf(target);
+    if (e) await showEntryToPlayers(e);
+  },
+
+  /**
+   * Back to not discovered: the given targets, or every entry when called with nothing.
+   * @param {*} [targets]
+   */
+  async reset(targets) {
+    if (targets === undefined) return resetDiscovery();
+    const ids = many(targets).map(t => entryOf(t)?.id).filter(Boolean);
+    if (ids.length) await resetDiscovery(ids);
+  },
 
   /**
    * Put a note for an entry on the current scene.

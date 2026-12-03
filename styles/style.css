@@ -2504,6 +2504,7 @@ body.investigation-board-mode .drawing:not([data-investigation-note='true']) {
   align-items: center;
   justify-content: center;
 }
+.ib-case-icon-btn:disabled { opacity: 0.35; cursor: default; }
 
 /* Sort-within-groups switcher: one segmented control */
 .ib-case-views { display: flex; flex: 0 0 auto; }
@@ -2722,3 +2723,281 @@ input.ib-case-group-name {
 .ib-case-discovery:hover { opacity: 1; transform: scale(1.1); }
 .ib-case-discovery.is-revealed { color: var(--ib-case-accent); opacity: 1; }
 .ib-case-discovery.is-partial { color: var(--ib-case-partial); opacity: 1; }
+
+/* ============================================ */
+/*  Journal clue controls (@Clue / @Activate)   */
+/* ============================================ */
+
+.ib-clue {
+  --ib-clue-ink: #7a4a00;
+  --ib-clue-bg: rgba(201, 138, 22, 0.14);
+  --ib-clue-edge: rgba(160, 100, 0, 0.55);
+  --ib-clue-reveal: #2e9e3e;
+  --ib-clue-partial: #b26a00;
+  --ib-clue-done: #6b7d8a;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 2px 0 4px;
+  border: 1px solid var(--ib-clue-edge);
+  border-radius: 4px;
+  background: var(--ib-clue-bg);
+  white-space: nowrap;
+  line-height: 1.35;
+  vertical-align: baseline;
+}
+.theme-dark .ib-clue {
+  --ib-clue-ink: #f0c060;
+  --ib-clue-bg: rgba(240, 180, 60, 0.14);
+  --ib-clue-edge: rgba(240, 180, 60, 0.5);
+  --ib-clue-reveal: #5fd36e;
+  --ib-clue-partial: #ffb74d;
+  --ib-clue-done: #9fb0bc;
+}
+.ib-clue-link {
+  color: var(--ib-clue-ink);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.ib-clue-link:hover { text-decoration: underline dotted; text-shadow: none; }
+.ib-clue-kind { margin-right: 3px; font-size: 0.85em; opacity: 0.8; }
+.ib-clue.is-missing { --ib-clue-ink: #999; --ib-clue-edge: #999; filter: grayscale(1); }
+.ib-clue.is-missing .ib-clue-label { text-decoration: line-through; }
+
+.ib-clue-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 1.45em;
+  height: 1.45em;
+  border-radius: 50%;
+  font-size: 0.85em;
+  cursor: default;
+  pointer-events: none;
+}
+.ib-clue-btn[hidden] { display: none; }
+.ib-clue.is-gm .ib-clue-btn { cursor: pointer; pointer-events: auto; }
+.ib-clue-reveal.is-hidden { color: var(--ib-clue-reveal); }
+.ib-clue-reveal.is-partial { color: var(--ib-clue-partial); }
+.ib-clue-reveal.is-full { color: var(--ib-clue-done); }
+.ib-clue.is-gm .ib-clue-reveal.is-hidden:hover {
+  color: #fff;
+  background: var(--ib-clue-reveal);
+  text-shadow: none;
+}
+.ib-clue.is-gm .ib-clue-btn:not(.is-hidden):hover { background: rgba(127, 127, 127, 0.2); text-shadow: none; }
+.ib-clue-activate { color: var(--ib-clue-ink); }
+.ib-clue-activate.is-active { color: var(--ib-clue-reveal); }
+
+/* Stand-alone scene activation control */
+.ib-clue--activate { --ib-clue-bg: rgba(60, 120, 200, 0.12); --ib-clue-edge: rgba(60, 120, 200, 0.5); }
+
+/* Players with only Limited on the page */
+.ib-clue-redacted {
+  display: inline-block;
+  background: #111;
+  border-radius: 2px;
+  line-height: 1.1;
+  user-select: none;
+}
+
+/* Image page hotspots */
+.ib-hotspot-frame {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+}
+.ib-hotspot-frame > img { display: block; max-width: 100%; }
+.ib-hotspot-frame.is-drop-target { outline: 2px dashed #2e9e3e; outline-offset: 2px; }
+.ib-clue.ib-hotspot {
+  --ib-clue-ink: #ffe2a0;
+  --ib-clue-bg: rgba(20, 16, 10, 0.82);
+  --ib-clue-edge: rgba(240, 180, 60, 0.7);
+  --ib-clue-reveal: #5fd36e;
+  --ib-clue-partial: #ffb74d;
+  --ib-clue-done: #b8c7d2;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  font-size: var(--font-size-12, 12px);
+  line-height: 1.4;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+.ib-clue.ib-hotspot.is-gm .ib-clue-link { cursor: grab; }
+.ib-clue.ib-hotspot.is-dragging { opacity: 0.75; z-index: 2; }
+.ib-clue.ib-hotspot.is-dragging .ib-clue-link { cursor: grabbing; }
+.ib-clue.ib-hotspot:hover { z-index: 2; }
+
+/* Photo form (@Clue[key|photo]): a small polaroid in the board's photo-note frame */
+.ib-clue.ib-clue-photo {
+  --ib-clue-reveal: #5fd36e;
+  --ib-clue-partial: #ffb74d;
+  --ib-clue-done: #b8c7d2;
+  --ib-clue-ink: #ffe2a0;
+  position: relative;
+  display: inline-block;
+  width: 96px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  float: right;                  /* the text wraps around the photo */
+  margin: 12px 4px 8px 16px;
+  white-space: normal;
+  line-height: 1;
+  transform: rotate(var(--ib-photo-tilt, 0deg));
+  transition: transform 0.15s ease;
+}
+.ib-clue.ib-clue-photo:hover { transform: rotate(0deg) scale(1.04); z-index: 1; }
+.ib-clue-photo .ib-clue-link {
+  position: relative;
+  display: block;
+  aspect-ratio: 225 / 290;
+  background: var(--ib-photo-frame) center / 100% 100% no-repeat;
+  filter: drop-shadow(1px 2px 3px rgba(0, 0, 0, 0.45));
+  color: var(--ib-photo-ink, #000);
+  font-weight: normal;
+}
+.ib-clue-photo .ib-clue-link:hover { text-decoration: none; }
+.ib-clue-pic {
+  position: absolute;
+  left: 6.667%;
+  top: 15.12%;
+  width: 86.667%;
+  height: 69.75%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #1b1b1b;
+}
+.ib-clue-pic > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  margin: 0;
+  border: none;
+  object-fit: cover;
+  object-position: center top;   /* like photo notes: keep the head in frame */
+}
+.ib-clue-pic > img[hidden] { display: none; }
+.ib-clue-pic > .ib-clue-kind { margin: 0; font-size: 26px; color: #cfcfcf; opacity: 0.7; }
+.ib-clue-photo[data-ib-level="hidden"] .ib-clue-pic > img { filter: grayscale(1) brightness(0.8); }
+.ib-clue-photo .ib-clue-label {
+  position: absolute;
+  left: 5%;
+  right: 5%;
+  top: 85%;
+  display: block;
+  font-family: var(--ib-photo-font, "Rock Salt"), cursive;
+  font-size: 9px;
+  line-height: 18px;
+  text-align: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ib-clue-photo .ib-clue-btn {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  font-size: 10px;
+  background: rgba(20, 16, 10, 0.85);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+.ib-clue-photo .ib-clue-reveal { top: -8px; left: 50%; transform: translateX(-50%); }   /* the pin's spot */
+.ib-clue-photo .ib-clue-activate { top: -6px; right: -6px; }
+.ib-clue-photo .ib-clue-show { top: -6px; left: -6px; }
+.ib-clue.ib-clue-photo.is-missing .ib-clue-label { text-decoration: line-through; }
+.ib-clue-redacted--photo {
+  display: block;
+  float: right;
+  width: 96px;
+  aspect-ratio: 225 / 290;
+  margin: 12px 4px 8px 16px;
+}
+/* A photo near the end of a page stays inside it instead of spilling past the last line */
+.journal-page-content:has(.ib-clue-photo, .ib-clue-redacted--photo) { display: flow-root; }
+
+/* --------------------------------------------------------------------------
+   Clue control icons — dedicated rendering, hardened against system/theme CSS.
+   `<i class="ib-icon" data-icon="name">` draws its own glyph from the Font Awesome
+   font: it never relies on `.fa-*` classes or the `--fa` variable, and everything
+   that could hide it is pinned with !important. To add an icon, add its codepoint
+   below (look it up in Foundry's fontawesome all.min.css).
+   -------------------------------------------------------------------------- */
+.ib-clue i.ib-icon {
+  display: inline-block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  position: static !important;
+  float: none !important;
+  width: auto !important;
+  min-width: 0 !important;
+  height: auto !important;
+  padding: 0 !important;
+  border: none !important;
+  background: none !important;
+  transform: none !important;
+  clip-path: none !important;
+  font-family: "Font Awesome 7 Pro", "Font Awesome 7 Free", "Font Awesome 6 Pro", "Font Awesome 6 Free" !important;
+  font-weight: 900 !important;
+  font-style: normal !important;
+  font-variant: normal !important;
+  font-feature-settings: normal !important;
+  line-height: 1 !important;
+  letter-spacing: normal !important;
+  text-indent: 0 !important;
+  text-transform: none !important;
+  text-decoration: none !important;
+  text-shadow: none !important;
+  text-align: center !important;
+  -webkit-font-smoothing: antialiased;
+}
+.ib-clue i.ib-icon::before {
+  display: inline !important;
+  visibility: visible !important;
+  position: static !important;
+  font: inherit !important;
+  color: inherit !important;
+  content: "\f002" !important;   /* fallback: magnifying glass */
+}
+.ib-clue i.ib-icon::after { content: none !important; }
+
+.ib-clue i.ib-icon[data-icon="magnifying-glass"]::before          { content: "\f002" !important; }
+.ib-clue i.ib-icon[data-icon="user-secret"]::before               { content: "\f21b" !important; }
+.ib-clue i.ib-icon[data-icon="eye"]::before                       { content: "\f06e" !important; }
+.ib-clue i.ib-icon[data-icon="circle-check"]::before              { content: "\f058" !important; }
+.ib-clue i.ib-icon[data-icon="person-walking-arrow-right"]::before { content: "\e552" !important; }
+.ib-clue i.ib-icon[data-icon="map-location-dot"]::before          { content: "\f5a0" !important; }
+.ib-clue i.ib-icon[data-icon="image"]::before                     { content: "\f03e" !important; }
+.ib-clue i.ib-icon[data-icon="file-lines"]::before                { content: "\f15c" !important; }
+.ib-clue i.ib-icon[data-icon="user"]::before                      { content: "\f007" !important; }
+.ib-clue i.ib-icon[data-icon="suitcase"]::before                  { content: "\f0f2" !important; }
+.ib-clue i.ib-icon[data-icon="map"]::before                       { content: "\f279" !important; }
+.ib-clue i.ib-icon[data-icon="volume-high"]::before               { content: "\f028" !important; }
+.ib-clue i.ib-icon[data-icon="film"]::before                      { content: "\f008" !important; }
+
+/* Icon colours pinned on the icon itself, so a system rule on <a> colour can't wash them out */
+.ib-clue .ib-clue-link > i.ib-icon                  { color: var(--ib-clue-ink) !important; }
+.ib-clue .ib-clue-pic > i.ib-icon                   { color: #cfcfcf !important; }
+.ib-clue .ib-clue-reveal.is-hidden > i.ib-icon      { color: var(--ib-clue-reveal) !important; }
+.ib-clue .ib-clue-reveal.is-partial > i.ib-icon     { color: var(--ib-clue-partial) !important; }
+.ib-clue .ib-clue-reveal.is-full > i.ib-icon        { color: var(--ib-clue-done) !important; }
+.ib-clue .ib-clue-activate > i.ib-icon              { color: var(--ib-clue-ink) !important; }
+.ib-clue .ib-clue-activate.is-active > i.ib-icon    { color: var(--ib-clue-reveal) !important; }
+.ib-clue .ib-clue-show > i.ib-icon                  { color: var(--ib-clue-ink) !important; }
+.ib-clue.is-gm .ib-clue-reveal.is-hidden:hover > i.ib-icon { color: #fff !important; }
+
+/* The buttons themselves: shown unless we hide them */
+.ib-clue .ib-clue-btn:not([hidden]) {
+  display: inline-grid !important;
+  place-items: center !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  overflow: visible !important;
+  text-indent: 0 !important;
+}
+.ib-clue .ib-clue-btn[hidden] { display: none !important; }

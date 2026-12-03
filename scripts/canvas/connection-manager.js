@@ -437,8 +437,81 @@ function drawConnectionLine(graphics, x1, y1, side1, x2, y2, side2, colorInput, 
 /**
  * Update pin positions and listeners. Call only when drawings change or canvas is ready.
  */
+// ---------------------------------------------------------------------------
+// Attached pins follow their note. A "pin"-type note joined by yarn (either direction)
+// to ordinary notes is shown only while at least one of them is visible; chains of
+// pins (pin → pin → note) count as one group. A pin joined to no ordinary note keeps
+// its own hidden flag only. Lines touching a hidden or inherited-hidden end are not
+// drawn for players (dimmed for the GM). Derived at render time: no flag is written,
+// so Case Files reveals, the Hide/Reveal menu and manual edits all just work.
+// ---------------------------------------------------------------------------
+let _inheritedHidden = null; // { sceneId, ids: Set<drawingId> }
+
+/** Forget the cached inherited-hidden set (call whenever notes, links or `hidden` change). */
+export function invalidateBoardVisibility() { _inheritedHidden = null; }
+
+function inheritedHiddenIds() {
+  const sceneId = canvas?.scene?.id ?? null;
+  if (_inheritedHidden?.sceneId === sceneId) return _inheritedHidden.ids;
+  const ids = new Set();
+  const notes = (canvas?.drawings?.placeables ?? []).filter(d => d.document.flags?.[MODULE_ID]?.type);
+  const byId = new Map(notes.map(d => [d.document.id, d]));
+  const adj = new Map();
+  const link = (a, b) => {
+    if (a === b || !byId.has(a) || !byId.has(b)) return;
+    if (!adj.has(a)) adj.set(a, new Set());
+    if (!adj.has(b)) adj.set(b, new Set());
+    adj.get(a).add(b); adj.get(b).add(a);
+  };
+  for (const d of notes) {
+    for (const c of d.document.flags[MODULE_ID].connections ?? []) link(d.document.id, c.targetId);
+  }
+  const isPin = id => byId.get(id).document.flags[MODULE_ID].type === "pin";
+  const seen = new Set();
+  for (const d of notes) {
+    const start = d.document.id;
+    if (seen.has(start) || !isPin(start)) continue;
+    const group = [], parents = new Set(), queue = [start];
+    seen.add(start);
+    while (queue.length) {
+      const cur = queue.pop();
+      group.push(cur);
+      for (const n of adj.get(cur) ?? []) {
+        if (!isPin(n)) parents.add(n);
+        else if (!seen.has(n)) { seen.add(n); queue.push(n); }
+      }
+    }
+    if (parents.size && [...parents].every(p => byId.get(p).document.hidden)) group.forEach(id => ids.add(id));
+  }
+  _inheritedHidden = { sceneId, ids };
+  return ids;
+}
+
+/** Hidden by its pin parent(s), regardless of its own flag. */
+export function isInheritedHidden(drawing) {
+  const id = drawing?.document?.id;
+  return !!id && inheritedHiddenIds().has(id);
+}
+
+/** Hidden on the board: own `hidden` flag, or an attached pin whose notes are all hidden. */
+export function isBoardHidden(drawing) {
+  return !!drawing?.document?.hidden || isInheritedHidden(drawing);
+}
+
 export function updatePins() {
   if (!canvas || !canvas.ready || !canvas.drawings) return;
+
+  // Re-derive attached-pin visibility; placeables whose inherited state flipped
+  // re-run their state/visibility refresh (isVisible / _getTargetAlpha read it).
+  invalidateBoardVisibility();
+  for (const d of canvas.drawings.placeables) {
+    if (!d.document.flags?.[MODULE_ID]?.type) continue;
+    const inherited = isInheritedHidden(d);
+    if (d._ibInheritedHidden !== inherited) {
+      d._ibInheritedHidden = inherited;
+      d.renderFlags?.set({ refreshState: true });
+    }
+  }
 
   if (!pinsContainer || pinsContainer.destroyed) {
     pinsContainer = new PIXI.Container();
@@ -455,8 +528,9 @@ export function updatePins() {
     if (noteData && drawing.pinSprite) {
       drawing.zIndex = 0;
 
-      const hiddenFromViewer = !!(drawing.document.hidden && !game.user.isGM);
-      const hiddenAlpha = (game.user.isGM && drawing.document.hidden) ? 0.4 : 1;
+      const boardHidden = isBoardHidden(drawing);
+      const hiddenFromViewer = boardHidden && !game.user.isGM;
+      const hiddenAlpha = (game.user.isGM && boardHidden) ? 0.4 : 1;
 
       // Circuit/sci-fi style gets 4 draggable edge anchors instead of the single top pin
       // — "pin"-type notes are excluded (already just a dot, 4 sides add nothing —
@@ -657,6 +731,7 @@ let _globalRedrawScheduled = false;
 export function requestGlobalRedraw() {
   if (_globalRedrawScheduled) return;
   _globalRedrawScheduled = true;
+  invalidateBoardVisibility();
   requestAnimationFrame(() => {
     _globalRedrawScheduled = false;
     updatePins();
@@ -691,6 +766,16 @@ export function drawAllConnectionLines(animationOffset = 0) {
   } else {
     connectionLinesContainer.clear();
   }
+  // Lines to a hidden end: GM-only, drawn dimmed into a child layer (destroyed with
+  // the container via destroy({children: true})).
+  let hiddenLines = connectionLinesContainer._ibHiddenLines;
+  if (!hiddenLines || hiddenLines.destroyed) {
+    hiddenLines = connectionLinesContainer._ibHiddenLines = new PIXI.Graphics();
+    hiddenLines.alpha = 0.4;
+    connectionLinesContainer.addChild(hiddenLines);
+  } else {
+    hiddenLines.clear();
+  }
 
   const useAnchors = (game.settings.get(MODULE_ID, "connectionLineStyle") || DEFAULT_CONNECTION_LINE_STYLE) === "circuit";
 
@@ -708,6 +793,8 @@ export function drawAllConnectionLines(animationOffset = 0) {
     connections.forEach(conn => {
       const targetDrawing = canvas.drawings.get(conn.targetId);
       if (!targetDrawing) return;
+      const lineHidden = isBoardHidden(drawing) || isBoardHidden(targetDrawing);
+      if (lineHidden && !game.user.isGM) return;
 
       const sourcePin = useAnchors && drawing._getAnchorPosition
         ? drawing._getAnchorPosition(conn.sourceAnchor || "top")
@@ -719,7 +806,7 @@ export function drawAllConnectionLines(animationOffset = 0) {
       let lineColor = conn.color || "#FF0000";
       const lineWidth = (conn.width || game.settings.get(MODULE_ID, "connectionLineWidth") || DEFAULT_CONNECTION_LINE_WIDTH) * sceneScale;
       drawConnectionLine(
-        connectionLinesContainer,
+        lineHidden ? hiddenLines : connectionLinesContainer,
         sourcePin.x,
         sourcePin.y,
         conn.sourceAnchor || "top",
