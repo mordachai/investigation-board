@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - 'module.json'
+  # Manual run (Actions tab or `gh workflow run release.yml`), e.g. when a push didn't trigger.
+  workflow_dispatch:
 
 jobs:
   check-version:
@@ -26,16 +28,18 @@ jobs:
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "Current version: $VERSION"
 
-      - name: Check if version changed
+      # Release when this version has no tag yet: a version bump, or a manual run after a
+      # bump whose push didn't trigger. A module.json edit that keeps the version does nothing.
+      - name: Check if version is unreleased
         id: check-version
         run: |
-          git diff HEAD^ HEAD -- module.json > diff.txt
-          if grep -q '"version"' diff.txt; then
-            echo "changed=true" >> $GITHUB_OUTPUT
-            echo "Version changed detected"
-          else
+          VERSION=$(jq -r '.version' module.json)
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null; then
             echo "changed=false" >> $GITHUB_OUTPUT
-            echo "Version not changed"
+            echo "v$VERSION is already released"
+          else
+            echo "changed=true" >> $GITHUB_OUTPUT
+            echo "v$VERSION is not released yet"
           fi
 
   release:
