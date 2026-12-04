@@ -1,0 +1,18 @@
+# Keeps the GitHub Actions used by the workflows up to date (incl. the
+# commit-SHA pins of third-party actions). One grouped PR per month.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    # Only propose a release once it has been public for a week, so a
+    # freshly hijacked version never lands here straight away.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: ci
