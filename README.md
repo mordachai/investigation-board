@@ -37,6 +37,8 @@ Run your mystery from a journal. Write your case notes as usual and drop your cl
 
 ## NEW FEATURE >> Case Files (GM)
 
+<img width="862" height="739" alt="image" src="https://github.com/user-attachments/assets/c6d5dd79-ab16-4a7a-8774-58da64f41ecd" />
+
 A GM-only folder for the clues your players can find. Open it with the **Case Files** button in the Drawing Tools.
 
 - **Drop in** Actors, Items, Scenes, Journals, journal pages, playlist sounds or whole Folders.
