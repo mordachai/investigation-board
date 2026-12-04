@@ -141,7 +141,8 @@ const caseFiles = {
   /**
    * Put a note for an entry on the current scene.
    * @param {*} target
-   * @param {{x?: number, y?: number}} [at] - world coordinates (default: view centre)
+   * @param {{x?: number, y?: number, frame?: "photo"|"handout"}} [at] - world coordinates
+   *   (default: view centre); `frame` puts a picture entry in that frame instead of its default
    * @returns {Promise<DrawingDocument|undefined>}
    */
   async place(target, at = {}) {

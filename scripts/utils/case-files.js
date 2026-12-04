@@ -1,5 +1,5 @@
 import { MODULE_ID } from "../config.js";
-import { getActorDisplayName } from "./helpers.js";
+import { getActorDisplayName, openDocument } from "./helpers.js";
 import { stripHtml, composeEntryText } from "./creation-utils.js";
 
 /**
@@ -1048,9 +1048,7 @@ export async function openEntrySource(entry) {
     if (src) previewSound = await foundry.audio.AudioHelper.play({ src, volume: 0.8 }, false);
     return;
   }
-  if (!doc) return;
-  if (doc.documentName === "JournalEntryPage") return doc.parent.sheet.render(true, { pageId: doc.id });
-  doc.sheet.render(true);
+  openDocument(doc);
 }
 
 /* -------------------------------------------- */

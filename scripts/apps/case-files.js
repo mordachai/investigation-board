@@ -361,7 +361,7 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static async #onPlaceEntry(event, target) {
     const entry = getEntry(target.closest("[data-entry-id]")?.dataset.entryId);
-    if (entry) await createNoteFromEntry(entry);
+    if (entry) await createNoteFromEntry(entry, { frame: event.altKey ? "other" : null }); // Alt: other frame
   }
 
   static async #onOpenSource(event, target) {

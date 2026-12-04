@@ -193,6 +193,29 @@ export function getActorDisplayName(actor) {
 }
 
 /**
+ * Open a document's sheet. Journals and journal pages open the way a click on their
+ * @UUID content link does: core routes that click through the document's
+ * `_onClickDocumentLink()`, which is where journal modules (e.g. Monk's Enhanced Journal)
+ * take over, and where a page opens inside its journal at that page. Other documents
+ * just render their sheet — a link click would run a Macro or play a sound instead.
+ * Callers check permission first.
+ * @param {foundry.abstract.Document} doc
+ */
+export function openDocument(doc) {
+  if (!doc) return;
+  if (doc.documentName !== "JournalEntry" && doc.documentName !== "JournalEntryPage") {
+    return doc.sheet?.render(true);
+  }
+  // A real click on a real anchor: core's body listener (TextEditor.activateListeners)
+  // and anything modules hang on it see exactly what a journal link click gives them.
+  const a = doc.toAnchor();
+  a.hidden = true;
+  document.body.append(a);
+  try { a.click(); }
+  finally { setTimeout(() => a.remove(), 0); }
+}
+
+/**
  * Calculates the effective scale for investigation board elements.
  * Honors both the autoScale setting and the manual multiplier.
  * @returns {number}

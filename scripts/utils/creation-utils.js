@@ -1,7 +1,8 @@
 import { MODULE_ID, FONTS, NOTE_TYPE_LABELS } from "../config.js";
 import { InvestigationBoardState } from "../state.js";
 import { getActorDisplayName, getEffectiveScale, getActiveTheme, getDefaultInk } from "./helpers.js";
-import { collaborativeCreate, collaborativeCreateMany } from "./socket-handler.js";
+import { collaborativeCreate, collaborativeCreateMany, collaborativeUpdate } from "./socket-handler.js";
+import { getEntry, findEntryBySource } from "./case-files.js";
 
 /**
  * Strips HTML tags from journal page content, preserving paragraph breaks.
@@ -157,6 +158,108 @@ function postCreateFixup(created) {
   }
 }
 
+/* -------------------------------------------- */
+/*  Frames: photo ↔ handout                     */
+/* -------------------------------------------- */
+
+/**
+ * A picture can sit in two frames: a polaroid (photo note) or nothing (handout note).
+ * Alt+drop picks the other frame at creation, and the note context menu swaps an
+ * existing note in place (same id, so connections, links and Case Files tracking stay).
+ * Returns the other frame, or null for notes that have none.
+ */
+function otherFrame(type) {
+  return type === "photo" ? "handout" : type === "handout" ? "photo" : null;
+}
+
+/** Handout size for an image: its natural size, capped at 500px on the long side. */
+async function handoutSize(image) {
+  try {
+    const texture = await PIXI.Assets.load(image);
+    if (texture?.width && texture?.height) {
+      const cap = Math.min(1, 500 / texture.width, 500 / texture.height);
+      return { width: Math.round(texture.width * cap), height: Math.round(texture.height * cap) };
+    }
+  } catch (err) {
+    console.error("Investigation Board: Failed to get image dimensions for handout", err);
+  }
+  return getNoteDimensions("handout");
+}
+
+/**
+ * The polaroid caption for a note becoming a photo. A handout keeps the caption it had
+ * as a photo, but Case Files renames don't reach handouts, so the entry's label wins;
+ * "???" (a withheld name) always stays.
+ */
+function photoCaption(flags) {
+  const linkedUuid = flags.linkedObject?.match(/\[([^\]]+)\]/)?.[1];
+  const entry = (flags.revealId && getEntry(flags.revealId)) || (linkedUuid && findEntryBySource(linkedUuid));
+  if (flags.text === "???" || entry?.unnamed) return "???";
+  if (entry?.label) return entry.label;
+  return flags.text || flags.linkedObject?.match(/\{([^}]*)\}/)?.[1] || "";
+}
+
+/**
+ * Geometry, fill and flag changes that put a note into `frame`, centred where it was.
+ * `scale` is the scene scale used to place a new note (1 for an existing document).
+ */
+async function reframe(flags, frame, { x, y, width, height }, scale = 1) {
+  const size = frame === "handout"
+    ? await handoutSize(flags.image || "modules/investigation-board/assets/newhandout.webp")
+    : getNoteDimensions("photo");
+  const changes = { type: frame };
+  if (frame === "photo") {
+    changes.text = photoCaption(flags);
+    changes.textColor = flags.textColor || getDefaultInk();
+    changes.image = flags.image || "modules/investigation-board/assets/placeholder.webp";
+  }
+  return {
+    x: x + ((width - size.width) * scale) / 2,
+    y: y + ((height - size.height) * scale) / 2,
+    width: size.width,
+    height: size.height,
+    fillAlpha: frame === "handout" ? 0.001 : 1,
+    name: frame === "photo" ? (changes.text || NOTE_TYPE_LABELS.photo) : NOTE_TYPE_LABELS.handout,
+    flags: changes,
+  };
+}
+
+/**
+ * Rewrites a photo/handout create payload into `frame` ("photo", "handout", or "other"
+ * for whichever it isn't — what Alt+drop asks for). No-op for any other note type.
+ */
+async function applyFrame(data, frame) {
+  const flags = data.flags[MODULE_ID];
+  if (frame === "other") frame = otherFrame(flags.type);
+  if (!frame || frame === flags.type || !otherFrame(flags.type)) return data;
+  const r = await reframe(flags, frame, { x: data.x, y: data.y, ...data.shape }, getEffectiveScale());
+  return {
+    ...data,
+    x: r.x, y: r.y,
+    shape: { ...data.shape, width: r.width, height: r.height },
+    fillColor: frame === "photo" ? "#ffffff" : "#000000",
+    fillAlpha: r.fillAlpha,
+    name: r.name,
+    flags: { ...data.flags, [MODULE_ID]: { ...flags, ...r.flags } },
+  };
+}
+
+/** Swaps an existing photo note to a handout or back, in place. */
+export async function swapNoteFrame(drawingDoc) {
+  const flags = drawingDoc.flags[MODULE_ID];
+  const frame = otherFrame(flags?.type);
+  if (!frame) return;
+  const r = await reframe(flags, frame, { x: drawingDoc.x, y: drawingDoc.y, ...drawingDoc.shape });
+  const update = {
+    x: r.x, y: r.y,
+    "shape.width": r.width, "shape.height": r.height,
+    fillAlpha: r.fillAlpha,
+    name: r.name,
+  };
+  for (const [key, value] of Object.entries(r.flags)) update[`flags.${MODULE_ID}.${key}`] = value;
+  await collaborativeUpdate(drawingDoc.id, update, drawingDoc.parent?.id);
+}
+
 export async function createNote(noteType, { x = null, y = null } = {}) {
   const scene = canvas.scene;
   if (!scene) {
@@ -257,7 +360,7 @@ export async function createNote(noteType, { x = null, y = null } = {}) {
  * @param {Actor} actor - The Actor document to use
  * @param {boolean} isUnknown - Whether to use "????" as the name
  */
-export async function createPhotoNoteFromActor(actor, isUnknown = false, { x: dropX = null, y: dropY = null } = {}) {
+export async function createPhotoNoteFromActor(actor, isUnknown = false, { x: dropX = null, y: dropY = null, frame = null } = {}) {
   const scene = canvas.scene;
   if (!scene) {
     ui.notifications.error("Cannot create note: No active scene.");
@@ -285,7 +388,7 @@ export async function createPhotoNoteFromActor(actor, isUnknown = false, { x: dr
   const x = (dropX ?? viewCenter.x) - (photoW * sceneScale) / 2;
   const y = (dropY ?? viewCenter.y) - (height * sceneScale) / 2;
 
-  const created = await collaborativeCreate(buildNoteCreateData({
+  const created = await collaborativeCreate(await applyFrame(buildNoteCreateData({
     x, y,
     width: photoW, height,
     fillColor: "#ffffff",
@@ -296,7 +399,7 @@ export async function createPhotoNoteFromActor(actor, isUnknown = false, { x: dr
       linkedObject: `@UUID[${actor.uuid}]{${displayName}}`,
       ...extraFlags
     },
-  }), { skipAutoOpen: true });
+  }), frame), { skipAutoOpen: true });
 
   postCreateFixup(created);
 }
@@ -305,7 +408,7 @@ export async function createPhotoNoteFromActor(actor, isUnknown = false, { x: dr
  * Creates a Photo Note from a Scene document.
  * @param {Scene} targetScene - The Scene document to use
  */
-export async function createPhotoNoteFromScene(targetScene, { x: dropX = null, y: dropY = null } = {}) {
+export async function createPhotoNoteFromScene(targetScene, { x: dropX = null, y: dropY = null, frame = null } = {}) {
   const scene = canvas.scene;
   if (!scene) {
     ui.notifications.error("Cannot create note: No active scene.");
@@ -327,7 +430,7 @@ export async function createPhotoNoteFromScene(targetScene, { x: dropX = null, y
     textColor: getDefaultInk()
   };
 
-  const created = await collaborativeCreate(buildNoteCreateData({
+  const created = await collaborativeCreate(await applyFrame(buildNoteCreateData({
     x, y,
     width: photoW, height,
     fillColor: "#ffffff",
@@ -338,7 +441,7 @@ export async function createPhotoNoteFromScene(targetScene, { x: dropX = null, y
       linkedObject: `@UUID[${targetScene.uuid}]{${displayName}}`,
       ...extraFlags
     },
-  }), { skipAutoOpen: true });
+  }), frame), { skipAutoOpen: true });
 
   postCreateFixup(created);
 }
@@ -347,51 +450,23 @@ export async function createPhotoNoteFromScene(targetScene, { x: dropX = null, y
  * Creates a Handout Note from a Journal Page.
  * @param {JournalEntryPage} page - The Journal Page document
  */
-export async function createHandoutNoteFromPage(page, { x: dropX = null, y: dropY = null } = {}) {
+export async function createHandoutNoteFromPage(page, { x: dropX = null, y: dropY = null, frame = null } = {}) {
   const scene = canvas.scene;
   if (!scene) {
     ui.notifications.error("Cannot create note: No active scene.");
     return;
   }
 
-  const { width: handoutW, height: handoutH } = getNoteDimensions("handout");
-  const sceneScale = getEffectiveScale();
-
-  const viewCenter = canvas.stage.pivot;
-  const x = (dropX ?? viewCenter.x) - (handoutW * sceneScale) / 2;
-  const y = (dropY ?? viewCenter.y) - (handoutH * sceneScale) / 2;
-
   const imagePath = page.src || "modules/investigation-board/assets/newhandout.webp";
+  const { width, height } = await handoutSize(imagePath);
+  const sceneScale = getEffectiveScale();
+  const viewCenter = canvas.stage.pivot;
+  const x = (dropX ?? viewCenter.x) - (width * sceneScale) / 2;
+  const y = (dropY ?? viewCenter.y) - (height * sceneScale) / 2;
 
-  // Attempt to get natural dimensions for better initial sizing
-  let finalWidth = handoutW;
-  let finalHeight = handoutH;
-  try {
-    const texture = await PIXI.Assets.load(imagePath);
-    if (texture) {
-      finalWidth = texture.width;
-      finalHeight = texture.height;
-
-      // Apply 500px height cap
-      if (finalHeight > 500) {
-        const scale = 500 / finalHeight;
-        finalWidth = Math.round(finalWidth * scale);
-        finalHeight = 500;
-      }
-      // Apply 500px width cap
-      if (finalWidth > 500) {
-        const scale = 500 / finalWidth;
-        finalHeight = Math.round(finalHeight * scale);
-        finalWidth = 500;
-      }
-    }
-  } catch (err) {
-    console.error("Investigation Board: Failed to get image dimensions for handout", err);
-  }
-
-  const created = await collaborativeCreate(buildNoteCreateData({
+  const created = await collaborativeCreate(await applyFrame(buildNoteCreateData({
     x, y,
-    width: finalWidth, height: finalHeight,
+    width, height,
     fillColor: "#000000",
     fillAlpha: 0.001,
     flags: {
@@ -400,7 +475,7 @@ export async function createHandoutNoteFromPage(page, { x: dropX = null, y: drop
       linkedObject: `@UUID[${page.uuid}]{${page.name}}`,
       image: imagePath
     },
-  }), { skipAutoOpen: true });
+  }), frame), { skipAutoOpen: true });
 
   postCreateFixup(created);
 }
@@ -444,7 +519,7 @@ export async function createMediaNoteFromSound(sound) {
  * Creates a Photo Note from an Item document.
  * @param {Item} item - The Item document to use
  */
-export async function createPhotoNoteFromItem(item, { x: dropX = null, y: dropY = null } = {}) {
+export async function createPhotoNoteFromItem(item, { x: dropX = null, y: dropY = null, frame = null } = {}) {
   const scene = canvas.scene;
   if (!scene) {
     ui.notifications.error("Cannot create note: No active scene.");
@@ -466,7 +541,7 @@ export async function createPhotoNoteFromItem(item, { x: dropX = null, y: dropY 
     textColor: getDefaultInk()
   };
 
-  const created = await collaborativeCreate(buildNoteCreateData({
+  const created = await collaborativeCreate(await applyFrame(buildNoteCreateData({
     x, y,
     width: photoW, height,
     fillColor: "#ffffff",
@@ -477,7 +552,7 @@ export async function createPhotoNoteFromItem(item, { x: dropX = null, y: dropY 
       linkedObject: `@UUID[${item.uuid}]{${displayName}}`,
       ...extraFlags
     },
-  }), { skipAutoOpen: true });
+  }), frame), { skipAutoOpen: true });
 
   postCreateFixup(created);
 }
@@ -1081,7 +1156,7 @@ ${entry.text ?? ""}` : (entry.text ?? "");
  * @param {object} entry - An entry from the caseFiles setting
  * @param {{x?: number, y?: number}} [at] - World-space drop point (defaults to view centre)
  */
-export async function createNoteFromEntry(entry, { x: dropX = null, y: dropY = null } = {}) {
+export async function createNoteFromEntry(entry, { x: dropX = null, y: dropY = null, frame = null } = {}) {
   if (!canvas.scene) {
     ui.notifications.error("Cannot create note: No active scene.");
     return;
@@ -1097,17 +1172,7 @@ export async function createNoteFromEntry(entry, { x: dropX = null, y: dropY = n
   let data;
 
   if (entry.kind === "image") {
-    let { width, height } = getNoteDimensions("handout");
-    try {
-      const texture = await PIXI.Assets.load(entry.image);
-      if (texture) {
-        const cap = Math.min(1, 500 / texture.width, 500 / texture.height);
-        width = Math.round(texture.width * cap);
-        height = Math.round(texture.height * cap);
-      }
-    } catch (err) {
-      console.error("Investigation Board: Failed to get image dimensions", err);
-    }
+    const { width, height } = await handoutSize(entry.image);
     data = buildNoteCreateData({
       ...place(width, height), width, height,
       fillColor: "#000000", fillAlpha: 0.001,
@@ -1165,6 +1230,7 @@ export async function createNoteFromEntry(entry, { x: dropX = null, y: dropY = n
   }
   if (!data) return;
 
+  data = await applyFrame(data, frame);
   data.hidden = !entry.revealed;
   const created = await collaborativeCreate(data, { skipAutoOpen: true });
   postCreateFixup(created);

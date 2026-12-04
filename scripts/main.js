@@ -241,11 +241,12 @@ Hooks.on("renderSceneControls", (controls, html) => {
   }
 });
 
-// Creates a note at the drop point from a dragged sidebar document.
-async function _createNoteFromDrop(data) {
+// Creates a note at the drop point from a dragged sidebar document. Alt+drop puts the
+// picture in the other frame: actors/items/scenes as handouts, image pages as photos.
+async function _createNoteFromDrop(data, event) {
   const doc = await fromUuid(data.uuid);
   if (!doc) return;
-  const at = { x: data.x, y: data.y };
+  const at = { x: data.x, y: data.y, frame: event?.altKey ? "other" : null };
 
   switch (doc.documentName) {
     case "Actor": return createPhotoNoteFromActor(doc, false, at);
@@ -289,12 +290,13 @@ async function _replacePhotoNoteWithActor(note, actor) {
 }
 
 // Hook to handle dragging objects onto notes directly
-Hooks.on("dropCanvasData", (canvas, data) => {
+Hooks.on("dropCanvasData", (canvas, data, event) => {
   // A row dragged out of Case Files → note at the drop point (hidden unless revealed).
+  // Alt+drop: the other frame (image → photo, actor/item/scene → handout).
   if (data.type === CASE_ENTRY_DRAG) {
     const entry = game.user.isGM && getEntry(data.entryId);
     if (entry) {
-      createNoteFromEntry(entry, { x: data.x, y: data.y }).catch(err => {
+      createNoteFromEntry(entry, { x: data.x, y: data.y, frame: event?.altKey ? "other" : null }).catch(err => {
         console.error("Investigation Board: drop failed", err);
         ui.notifications.warn("Investigation Board: could not create a note from that entry.");
       });
@@ -319,7 +321,7 @@ Hooks.on("dropCanvasData", (canvas, data) => {
 
   if (!result) {
     // Dropped on empty canvas: create a note from the dragged document
-    _createNoteFromDrop(data).catch(err => {
+    _createNoteFromDrop(data, event).catch(err => {
       console.error("Investigation Board: drop failed", err);
       ui.notifications.warn("Investigation Board: could not create a note from that drop.");
     });
@@ -718,7 +720,10 @@ Hooks.on("updateDrawing", async (drawing, changes, options, userId) => {
     }
 
     if (needsRefresh) {
-      await placeable.refresh();
+      // A type change (photo ↔ handout swap) needs a full draw(): the selection
+      // controls and their handle patch are set up per type in draw().
+      if (changes.flags?.[MODULE_ID]?.type !== undefined) await placeable.draw();
+      else await placeable.refresh();
 
       // Re-render open NotePreviewer or VideoPlayer when note content changes
       if (flagsChanged) {

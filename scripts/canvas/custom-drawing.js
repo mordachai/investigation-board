@@ -1,7 +1,7 @@
 import { MODULE_ID, SOCKET_NAME, VIDEO_EXTENSIONS, DEFAULT_STAMP_TINT, FONTS } from "../config.js";
 import { InvestigationBoardState } from "../state.js";
 import { collaborativeUpdate, collaborativeDelete, socket, activeGlobalSounds, activeVideoBroadcasts } from "../utils/socket-handler.js";
-import { truncateText, resolvePinImage, getAvailablePinFiles, pickPinFileForDrawing, resolveStampImage, getAvailableStampFiles, getActiveTheme, resolveInk } from "../utils/helpers.js";
+import { truncateText, resolvePinImage, getAvailablePinFiles, pickPinFileForDrawing, resolveStampImage, getAvailableStampFiles, getActiveTheme, resolveInk, openDocument } from "../utils/helpers.js";
 import { NotePreviewer } from "../apps/note-previewer.js";
 import { getEntry } from "../utils/case-files.js";
 import { VideoPlayer } from "../apps/video-player.js";
@@ -49,10 +49,7 @@ async function openLinkedDocument(uuid) {
     if (!doc.testUserPermission(game.user, "LIMITED")) {
       return ui.notifications.warn("You do not have permission to view this document.");
     }
-    if (doc.documentName === "JournalEntryPage" && doc.parent?.sheet) {
-      return doc.parent.sheet.render(true, { pageId: doc.id });
-    }
-    doc.sheet.render(true);
+    openDocument(doc);
   } catch (err) {
     console.error("Investigation Board: Error opening linked document from menu", err);
   }
@@ -833,6 +830,24 @@ export class CustomDrawing extends Drawing {
       }
     };
 
+    // Photo ↔ handout: same picture, other frame. In place, so connections, link,
+    // stamp and Case Files tracking all stay with the note.
+    if (noteData.type === "photo" || noteData.type === "handout") {
+      const toHandout = noteData.type === "photo";
+      const frameOption = document.createElement('div');
+      frameOption.innerHTML = toHandout
+        ? '<i class="fas fa-image"></i> Show as Handout'
+        : '<i class="fa-solid fa-camera-polaroid"></i> Show as Photo';
+      frameOption.classList.add('ib-context-menu-item');
+      frameOption.onclick = async (e) => {
+        e.stopPropagation();
+        menu.remove();
+        const { swapNoteFrame } = await import("../utils/creation-utils.js");
+        await swapNoteFrame(this.document);
+      };
+      menu.appendChild(frameOption);
+    }
+
     const STAMPABLE_TYPES = ["photo", "document", "index", "handout"];
     if (STAMPABLE_TYPES.includes(noteData.type)) {
       const stampItem = document.createElement('div');
@@ -1099,6 +1114,20 @@ export class CustomDrawing extends Drawing {
     if (!this.shape) return;
     const noteData = this.document.flags[MODULE_ID];
     if (!noteData) return;
+
+    // A note whose type changed in place (the photo ↔ handout frame swap) rebuilds its
+    // sprites from scratch: each layout reuses whatever sprites it finds, so leftovers
+    // would keep the old layout's shadow and stacking (a polaroid drawn over its photo).
+    if (this._ibLayoutType && this._ibLayoutType !== noteData.type) {
+      for (const key of ["bgShadow", "bgSprite", "photoImageSprite", "photoMask", "noteText", "stampSprite"]) {
+        const sprite = this[key];
+        if (!sprite) continue;
+        sprite.parent?.removeChild(sprite);
+        if (!sprite.destroyed) sprite.destroy();
+        this[key] = null;
+      }
+    }
+    this._ibLayoutType = noteData.type;
 
     // Destroy document-only sprites when the note is no longer a document note
     if (noteData.type !== "document") {

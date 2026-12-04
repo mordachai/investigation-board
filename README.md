@@ -65,6 +65,17 @@ investigationBoard.caseFiles.reset();                 // hide everything
 
 Also available: `add`, `remove`, `status`, `place`, `entries`, `groups`, `export`, `import`. You can pass a document or its UUID. Only the GM can make changes.
 
+## NEW FEATURE >> Photo or Handout: Pick the Frame
+
+Any picture on the board can be a **Photo** (polaroid with a caption) or a **Handout** (just the image, no border).
+
+- **Alt + drop** gives the other frame. Actors, Items and Scenes become Handouts; image pages become Photos. This works when dragging from the sidebars and from Case Files (Alt + click **Add to board** too).
+- **Right-click** a Photo → **Show as Handout**, or a Handout → **Show as Photo**. The note keeps its connections, link, stamp and Case Files reveal state. Switching back to Photo brings back its caption.
+
+## Works with Journal Modules
+
+**Open** on a note (and the link in the Note Previewer) opens journals the same way a journal link does. If you use a module that changes how journals open, such as Monk's Enhanced Journal, notes now open there too.
+
 ## NEW FEATURE >> Move & Resize Pins
 
 **SHIFT + LEFT MOUSE BUTTON DRAG** = Move pin  //  **ALT + LEFT MOUSE BUTTON DRAG** = Resize pin
@@ -268,6 +279,7 @@ Don't have a scene? Don't worry, you can use this corkboard scene for starters. 
   - **Play for Me/All**: (Media notes only) Local or global audio playback.
   - **Remove Connections**: Quickly clear all yarn lines attached to the note.
   - **Open Link**: Directly open the linked document if one exists.
+  - **Show as Handout / Show as Photo**: (Photo and Handout notes) Swap the frame around the picture.
   - **Delete**: Remove the note from the board.
 
 ### Directory Integration
@@ -277,6 +289,7 @@ You can quickly create notes straight from your Foundry sidebars. With the Drawi
 - **Actors**: a Photo Note with the actor's portrait and name. Drop an actor onto an existing Photo Note to replace its photo and name (a note showing "???" keeps "???").
 - **Items** and **Scenes**: a Photo Note with the thumbnail and name.
 - **Journal pages**: an image page becomes a **Handout**, a text page an **Index Card**.
+- **Alt + drop** for the other frame: Actors, Items and Scenes as Handouts, image pages as Photos.
 
 All of them are linked to the original document. For anything you want to stage, track or reveal later, drop it in **Case Files** instead (see above).
 

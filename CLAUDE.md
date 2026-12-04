@@ -61,7 +61,7 @@ scripts/
 │   └── connection-manager.js# All connection line logic, pins, preview, animations
 └── utils/
     ├── creation-utils.js    # createNote(), all "create from X" helpers, getNoteDimensions()/buildNoteCreateData()/postCreateFixup() (shared skeleton), getRandomCassetteImage(), getRandomVideoImage()
-    ├── helpers.js           # makeFolderImageSource() factory (pins/stamps), truncateText, getEffectiveScale, resolvePinImage/getAvailablePinFiles, resolveStampImage/getAvailableStampFiles
+    ├── helpers.js           # makeFolderImageSource() factory (pins/stamps), truncateText, getEffectiveScale, resolvePinImage/getAvailablePinFiles, resolveStampImage/getAvailableStampFiles, openDocument()
     ├── socket-handler.js    # collaborativeUpdate/Create/Delete, socket listener
     ├── audio-utils.js       # Tape effect for media notes
     ├── case-files.js        # Case Files data layer: entries/groups setting, reveal → note visibility, hot sync, markers
@@ -451,6 +451,15 @@ Key exported functions beyond `createNote`:
 - `getNoteDimensions(noteType)` — single source of truth for a note type's default `{width, height}` (settings-backed for sticky/photo/index/handout; fixed for media/pin/document). Also used by `onCanvasRightClick()` in `connection-manager.js`.
 - `buildNoteCreateData({x, y, width, height, fillColor, fillAlpha, flags})` — assembles the Drawing creation payload skeleton (author, shape, invisible stroke, lock state, flag wrapping) shared by every create-a-note helper.
 - `postCreateFixup(created)` — the shared "force new note interactive 250ms after creation while in IB mode" logic.
+- `swapNoteFrame(drawingDoc)` — swaps a photo note to a handout or back **in place** (same id: connections, link, stamp, `revealId` stay). See Frames below.
+
+### Frames: photo ↔ handout (issues #58, #60)
+
+A picture note has two frames: `photo` (polaroid + caption) and `handout` (image only). Shared logic in `creation-utils.js`: `otherFrame()`, `handoutSize(image)` (natural size capped at 500px, also used by `createHandoutNoteFromPage`/`createNoteFromEntry`), `photoCaption(flags)` (`???` stays; a Case Files entry's label wins, since renames don't reach handouts; else stored text, else the link label) and `reframe()` (new size/fill/flags, centred on the old note).
+
+- **Alt+drop** — `dropCanvasData` reads `event.altKey` and passes `frame: "other"` to `_createNoteFromDrop()` (sidebar) and `createNoteFromEntry()` (Case Files row; also Alt+click "Add to board"). The photo/handout creators (`createPhotoNoteFrom{Actor,Item,Scene}`, `createHandoutNoteFromPage`, `createNoteFromEntry`) take a `frame` option and run their payload through `applyFrame()`. API `caseFiles.place(target, {frame})` accepts `"photo"`/`"handout"`.
+- **Context menu** — "Show as Handout" / "Show as Photo" on photo/handout notes calls `swapNoteFrame()` (all users; routed through `collaborativeUpdate`, every key is socket-whitelisted).
+- **Rendering a type change** — `updateDrawing` calls `placeable.draw()` (not `refresh()`) when `flags.type` changed, so the per-type controls patch is rebuilt; `_doUpdateSprites()` tracks `_ibLayoutType` and destroys the layout sprites (`bgShadow`, `bgSprite`, `photoImageSprite`, `photoMask`, `noteText`, `stampSprite`) when the type differs, because each layout reuses whatever sprites it finds (a leftover would keep the old shadow, or stack the polaroid frame over its photo).
 
 `stripHtml(html)` and `sanitizeForPixiHtml(html)` are module-private (not exported) helpers in `creation-utils.js`:
 - `stripHtml(html)` — converts HTML to plain text, preserving paragraph and line breaks. Used by index card creation.
@@ -623,6 +632,8 @@ This flag is added to context in both `CustomDrawingSheet._prepareContext()` and
 > **This is UI-only, not a real access control.** `canViewSensitive` hides fields in the rendered templates, but the underlying flag data itself is world-visible — Foundry sends full scene/drawing data to every connected client, so `audioPath` still ships in the previewer's `<audio src>` and every flag is readable via the browser console regardless of this gate. Treat it as "not shown in the UI," never as "the player can't get this data."
 
 **Context menu** — the linked-object menu item always shows **"Open"** (no document name), so the object's identity is not revealed in the button text regardless of permission level.
+
+**Opening documents** — every "Open" path (note context menu `openLinkedDocument`, Case Files/journal-clue `openEntrySource`, Note Previewer link) goes through `openDocument(doc)` in `helpers.js`. Journals and journal pages are opened by clicking a hidden `doc.toAnchor()` appended to `body`, i.e. exactly a content-link click: core's body listener calls `doc._onClickDocumentLink(event)`, which is where journal modules (Monk's Enhanced Journal, issue #59) hook in, and pages open inside their journal. Other document types just `sheet.render(true)` — a link click would execute a Macro or play a PlaylistSound. Callers check permission first. Unverified against MEJ itself (not installed here).
 
 ## v14 Migration Notes
 
