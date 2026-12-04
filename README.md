@@ -15,19 +15,37 @@ https://github.com/mordachai/investigation-board/releases/download/v4.10.1/modul
 
 # Investigation Board
 
-![Foundry v14](https://img.shields.io/badge/foundry-v14-blue?style=for-the-badge) ![Github All Releases](https://img.shields.io/github/downloads/mordachai/investigation-board/total.svg?style=for-the-badge) ![GitHub Release](https://img.shields.io/github/v/release/mordachai/investigation-board?display_name=tag&style=for-the-badge&label=Current%20version&cacheSeconds=60&v=5.9.0)
+![Foundry v14](https://img.shields.io/badge/foundry-v14-blue?style=for-the-badge) ![Github All Releases](https://img.shields.io/github/downloads/mordachai/investigation-board/total.svg?style=for-the-badge) ![GitHub Release](https://img.shields.io/github/v/release/mordachai/investigation-board?display_name=tag&style=for-the-badge&label=Current%20version&cacheSeconds=60&v=5.13.0)
 
 A Foundry VTT module that lets everyone create, edit, and move sticky and photo notes on the scene. A must-have for investigative games like City of Mist, Call of Cthulhu, and all your conspiracy adventures.
+
+## NEW FEATURE >> Clue Journal (GM)
+
+<!-- video -->
+
+Run your mystery from a journal. Write your case notes as usual and drop your clues right into the text.
+
+- **Drop** a Case Files entry into a journal text page while editing it. It becomes a clue: a small link, or a photo with the text wrapping around it.
+  - **Alt + drop** gives the other form (see the *Drop Clues as Photos* setting below).
+  - **Shift + drop** a scene to make an **Activate** button that moves the party there.
+  - **Right-click** a clue to switch it between photo and link, or to remove it.
+- **Click the small icon** to reveal the clue: green magnifier = hidden, amber = partly discovered (actors), check = discovered. Its notes appear on the board for the players.
+- **Click the name** to jump to its notes on the board. **Double-click** to open it.
+- **Eye button = Show to Players**: shows the clue's image to everyone, like Foundry's "Show Players". A hidden clue is revealed at the same time (an actor only partly, so the name stays "???"). Locations show the full scene picture.
+- **Image pages**: drop clues on a map or a photo to place them as small markers. Drag a marker by its name to move it.
+- Players who can see the page see the clues but can't use them. Players who can't see it only see a black bar where each clue is.
 
 ## NEW FEATURE >> Case Files (GM)
 
 A GM-only folder for the clues your players can find. Open it with the **Case Files** button in the Drawing Tools.
 
-- **Drop in** Actors, Items, Scenes, Journals or journal pages.
+- **Drop in** Actors, Items, Scenes, Journals, journal pages, playlist sounds or whole Folders.
 - **Organize** them in groups, with private GM comments.
 - **Drag** an entry onto the board to make a note.
-- **Reveal** it with one click on its icon when the players find it: its notes appear for them (archive = hidden, eye = discovered). Actors cycle through three states: hidden, **partially discovered** (face only, name shows "???") and **fully discovered**. The same icons sit next to each document in the sidebars and next to each page in a journal, and work the same way; a journal's `n/m` badge reveals all its pages at once. Right-click in the sidebar works too.
+- **Reveal** it with one click on its icon when the players find it: its notes appear for them (archive = hidden, check = discovered). Actors cycle through three states: hidden, **partially discovered** (face only, name shows "???") and **fully discovered**. The same icons sit next to each document in the sidebars and next to each page in a journal, and work the same way; a journal's `n/m` badge reveals all its pages at once. Right-click in the sidebar works too.
 - **Revealed journal pages** also show up in the players' Journal sidebar, and the note's **Open** item opens them. Only the revealed pages are visible, not the rest of the journal.
+- **Show to Players** with the eye button on an entry (actors, items, scenes and images).
+- **Reset** hides everything again, ready for the next table: the arrow button on a group hides that group, **Reset All** in the toolbar hides the whole case.
 - **Export / import** to back it up or move it to another world.
 
 ### Macros & API
@@ -39,6 +57,8 @@ investigationBoard.open.caseFiles();                 // open Case Files
 investigationBoard.caseFiles.discover(actor);         // fully discovered
 investigationBoard.caseFiles.discover(actor, "partial");
 investigationBoard.caseFiles.hide(actor);
+investigationBoard.caseFiles.show(actor);             // Show to Players
+investigationBoard.caseFiles.reset();                 // hide everything
 ```
 
 Also available: `add`, `remove`, `status`, `place`, `entries`, `groups`, `export`, `import`. You can pass a document or its UUID. Only the GM can make changes.
@@ -110,7 +130,7 @@ Just added a new scene to IB! Whether it's your detective desk at the precinct o
 
 ## FEATURE >> Hide/Reveal Notes
 
-Added in the context menu of any note the option to hide/reveal the note for the players. Hidden notes appear with reduced opacity for GMs. This should help to prepare notes before hand. Connection stays visible all the time.
+Added in the context menu of any note the option to hide/reveal the note for the players. Hidden notes appear with reduced opacity for GMs. This should help to prepare notes before hand. Players don't see the yarn going to a hidden note, and a pin tied only to hidden notes stays hidden until one of them is revealed.
 
 <img width="950" height="728" alt="image" src="https://github.com/user-attachments/assets/e35dd203-aa54-4085-840f-141dcf2072ad" />
 
@@ -273,18 +293,32 @@ Right-click menus:
 
 ### Module Settings
 
-<img width="789" height="698" alt="image" src="https://github.com/user-attachments/assets/6de3adbc-aacc-4d16-b820-4c301c5f9da8" />
+Game Settings → Investigation Board.
 
-- **Automatic Scale per Scene**: When enabled, the module automatically calculates the best scale based on the background image width.
-- **Scene Scale / Multiplier**: A fixed scale for elements (if Auto-Scale is OFF) or a global multiplier (if Auto-Scale is ON) to fine-tune the size on all maps.
-- **Pin Color**: Choose a fixed color for your pins (Red, Blue, Yellow, Green), set it to 'Random' for each new note, or 'No Pins' to hide them.
-- **Connection Line Width**: Sets the default thickness of the connection yarn (default is 7).
-- **Note Widths**: Configure the default pixel width for Sticky Notes, Photo Notes, Index Cards, and Handouts.
-- **Base Font Size**: Sets the starting font size for text on your notes.
-- **Font**: Choose between several thematic fonts like Rock Salt or Courier New.
-- **Character Name Key**: For photo notes created from Actors, this defines which data field to use for the name (e.g., `prototypeToken.name` or `system.alias` for systems like Blades in the Dark).
-- **Default Note Texts**: Set the placeholder text for each new note type (Sticky, Photo, Index, Media).
-- **Show Setup Warning**: Toggle the reminder for GMs about player permissions for drawings and file uploads.
+**Buttons**
+
+- **Configure Appearance**: board theme (Classic or Sci-Fi), font and base font size, default note and ink colors (each player picks their own), pins (random or none) and the pin images folder, stamp color and folder, connection line width and style (yarn or circuit).
+- **Configure Player Permissions** (GM): choose what players can do with the board (drawing tools, browsing and uploading files) without opening World Permissions.
+- **Configure Note Defaults** (GM): default size and placeholder text for each note type.
+
+**Scale & Layout**
+
+- **Automatic Scale per Scene**: works out the best note size from the map's width.
+- **Scene Scale / Multiplier**: a fixed size for notes (Automatic Scale off) or a multiplier on top of it (Automatic Scale on).
+
+**Selection & Interaction**
+
+- **Show Selection Controls**: a selected note shows a border and a rotate handle.
+- **Allow Scaling**: with selection controls on, notes can also be resized by dragging.
+
+**Journal Clues**
+
+- **Drop Clues as Photos**: clues dropped into a journal page become photos instead of links. Hold Alt while dropping to get the other one.
+
+**Advanced**
+
+- **Character Name Key**: which field gives the name on photo notes made from actors (e.g. `prototypeToken.name`, or `system.alias` for Blades in the Dark).
+- **Show Setup Warning**: reminds the GM when players lack the permissions the board needs.
 
 ---
 
@@ -310,5 +344,6 @@ After that go to your world and enable the module in your Game Settings under Ma
 
 ## Compatibility
 
-- **Foundry VTT v13.x** (minimum v13.332)
+- **Foundry VTT v14**
+- For Foundry v13.x, use the v13 version linked at the top of this page
 - For Foundry v12.x, please use module version 1.3.2 (has a lot less features)
