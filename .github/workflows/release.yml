@@ -17,8 +17,9 @@ jobs:
       version-changed: ${{ steps.check-version.outputs.changed }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Get current version
@@ -52,7 +53,9 @@ jobs:
       FOUNDRY_TOKEN: ${{ secrets.FOUNDRY_PACKAGE_TOKEN }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Get module info
         id: module-info
@@ -75,9 +78,9 @@ jobs:
           mv module.json.tmp module.json
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
 
       - name: Install build dependencies
         run: npm ci
@@ -106,7 +109,7 @@ jobs:
           unzip -l module.zip
 
       - name: Create Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: v${{ steps.module-info.outputs.version }}
           name: ${{ steps.module-info.outputs.title }} v${{ steps.module-info.outputs.version }}
