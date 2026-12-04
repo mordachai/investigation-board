@@ -19,9 +19,9 @@ https://github.com/mordachai/investigation-board/releases/download/v4.10.1/modul
 
 A Foundry VTT module that lets everyone create, edit, and move sticky and photo notes on the scene. A must-have for investigative games like City of Mist, Call of Cthulhu, and all your conspiracy adventures.
 
-## NEW FEATURE >> Clue Journal (GM)
+## NEW FEATURE >> Clue Journal (GM) >> [Check YouTube Video](https://youtu.be/67_GnZ-NBzs)
 
-<!-- video -->
+[<img width="900" alt="Clue Journal video" src="https://img.youtube.com/vi/67_GnZ-NBzs/maxresdefault.jpg" />](https://youtu.be/67_GnZ-NBzs)
 
 Run your mystery from a journal. Write your case notes as usual and drop your clues right into the text.
 
@@ -67,7 +67,7 @@ Also available: `add`, `remove`, `status`, `place`, `entries`, `groups`, `export
 
 **SHIFT + LEFT MOUSE BUTTON DRAG** = Move pin  //  **ALT + LEFT MOUSE BUTTON DRAG** = Resize pin
 
-<img width="714" height="577" alt="image" src="https://github.com/user-attachments/assets/47031bf9-d147-48ae-90a8-263f1aa1d5f1" />
+<img width="714" alt="image" src="https://github.com/user-attachments/assets/47031bf9-d147-48ae-90a8-263f1aa1d5f1" />
 
 "Reset Pin" is in the right-click menu.
 
@@ -75,7 +75,7 @@ Also available: `add`, `remove`, `status`, `place`, `entries`, `groups`, `export
 
 Running a cyberpunk, sci-fi horror, or hacking-heavy game? Switch the whole board to the new **Sci-Fi (Holo)** theme in Game Settings — holographic note backgrounds, terminal/hologram/dataslate doc styles, and matching pins and stamps.
 
-<img width="950" alt="image" src="https://github.com/user-attachments/assets/5d78e7f3-c9ca-4aba-8894-f42035a21a2c" />
+<img width="900" alt="image" src="https://github.com/user-attachments/assets/5d78e7f3-c9ca-4aba-8894-f42035a21a2c" />
 
 Pairs with a new **Circuit** connection line style: each note gets 4 anchor points (top/right/bottom/left) instead of a single pin, and connections route as glowing PCB-style traces with clean 90° bends instead of yarn. Drag from any anchor to any anchor on another note, and shift+click a line to grab and rewire either end.
 
@@ -85,7 +85,7 @@ Also added two new fonts for the theme: Orbitron and Share Tech Mono.
 
 Now we have a button in the Drawing Tools that displays a panel where you can batch edit pins and yarn connections.
 
-<img width="1217" height="736" alt="image" src="https://github.com/user-attachments/assets/3db14754-1884-48dd-87ac-6de9434c9c3f" />
+<img width="900" alt="image" src="https://github.com/user-attachments/assets/3db14754-1884-48dd-87ac-6de9434c9c3f" />
 
 
 ## NEW FEATURE >> Stamps Overlays!
@@ -94,13 +94,13 @@ Wanna make your investigators feel they are in power? Let them stamp their notes
 
 Using the right click menu you can overlay some official looking stamp in Docs from Texts, Handout notes, Index Cards and even Photos. In game settings you can change the folder stamps so you can add your own. Use white .webp images with transparency so you can assign the colors in there too.  
 
-<img width="1688" height="908" alt="Image" src="https://github.com/user-attachments/assets/48162afa-0e73-424b-b49c-8140e9b27beb" />
+<img width="900" alt="Image" src="https://github.com/user-attachments/assets/48162afa-0e73-424b-b49c-8140e9b27beb" />
 
 ## NEW FEATURE >> Video Notes >> [Check YouTube Video](https://youtu.be/Lvu1c6NTcsU)
 
 Media notes now supports video too! There are some video effects available, and you can select the format of your video fr better immersion: Flat screen 16:9, CRT 4:3 and even Mobile portrait. There is even a timestamp tool so you can add the _when_ to the _who_ and _how_ of you mysteries!
 
-[<img width="1920" height="1080" alt="VideoNotes mp4_snapshot_01 21 798" src="https://github.com/user-attachments/assets/0f636b1c-8eda-489a-8074-0becf0927e42" />](https://youtu.be/Lvu1c6NTcsU)
+[<img width="900" alt="VideoNotes mp4_snapshot_01 21 798" src="https://github.com/user-attachments/assets/0f636b1c-8eda-489a-8074-0becf0927e42" />](https://youtu.be/Lvu1c6NTcsU)
 
 *My old high school principal, good times...*
 
@@ -108,7 +108,7 @@ Media notes now supports video too! There are some video effects available, and 
 ## NEW FEATURE >> Doc Notes from Journal Texts
 Now you can turn Journal Text pages in Doc Notes (A4 Format). Multiple pages are generated if the text is too long.
 
-<img width="1688" height="892" alt="image" src="https://github.com/user-attachments/assets/d16b91cd-e1f2-4067-9b33-93c56a9d2c83" />
+<img width="900" alt="image" src="https://github.com/user-attachments/assets/d16b91cd-e1f2-4067-9b33-93c56a9d2c83" />
 
 ## NEW FEATURE >> Inline Edit and Scale + Bounding Box settings
 
@@ -116,7 +116,7 @@ Double click the notes to see their closeup preview, you can edit their text dir
 
 In Game Settings >> Investigation Board you can check to display borders around selected notes (this makes the rotate gizmo appear) and activate the option to allow them to be scaled.
 
-<img width="1463" height="935" alt="Screenshot from 2026-05-09 16-49-41" src="https://github.com/user-attachments/assets/f5bec180-be0a-4b4f-828c-508eb1819c60" />
+<img width="900" alt="Screenshot from 2026-05-09 16-49-41" src="https://github.com/user-attachments/assets/f5bec180-be0a-4b4f-828c-508eb1819c60" />
 
 
 
@@ -124,7 +124,7 @@ In Game Settings >> Investigation Board you can check to display borders around 
 
 Just added a new scene to IB! Whether it's your detective desk at the precinct or the missing professor's desk at the university, you can watch the creation process here: https://youtu.be/ApPb84eDF4I
 
-<img width="1834" height="1056" alt="Office Scene" src="https://github.com/user-attachments/assets/950d06e0-926c-474e-b8f5-d7dca436359f" />
+<img width="900" alt="Office Scene" src="https://github.com/user-attachments/assets/950d06e0-926c-474e-b8f5-d7dca436359f" />
 
 ---
 
@@ -132,7 +132,7 @@ Just added a new scene to IB! Whether it's your detective desk at the precinct o
 
 Added in the context menu of any note the option to hide/reveal the note for the players. Hidden notes appear with reduced opacity for GMs. This should help to prepare notes before hand. Players don't see the yarn going to a hidden note, and a pin tied only to hidden notes stays hidden until one of them is revealed.
 
-<img width="950" height="728" alt="image" src="https://github.com/user-attachments/assets/e35dd203-aa54-4085-840f-141dcf2072ad" />
+<img width="900" alt="image" src="https://github.com/user-attachments/assets/e35dd203-aa54-4085-840f-141dcf2072ad" />
 
 ---
 
@@ -140,7 +140,7 @@ Added in the context menu of any note the option to hide/reveal the note for the
 
 Added these two new fonts as options. Also fixed a bug that prevented fonts to load on systems that not have them installed locally.
 
-<img width="1227" height="758" alt="image" src="https://github.com/user-attachments/assets/ac32a62e-e4b0-4641-90cf-ff0d519d1941" />
+<img width="900" alt="image" src="https://github.com/user-attachments/assets/ac32a62e-e4b0-4641-90cf-ff0d519d1941" />
 
 ---
 
@@ -148,7 +148,7 @@ Added these two new fonts as options. Also fixed a bug that prevented fonts to l
 
 https://github.com/user-attachments/assets/9d578c0b-380e-4942-91fc-0a43d6c27296
 
-<img width="1200" height="655" alt="image" src="https://github.com/user-attachments/assets/329f44f1-0c5a-455e-b3d1-d585cc3ed665" />
+<img width="900" alt="image" src="https://github.com/user-attachments/assets/329f44f1-0c5a-455e-b3d1-d585cc3ed665" />
 
 ## FEATURE >> Note Colors:
 
@@ -160,7 +160,7 @@ Sticky notes now have color options. You can also choose the ink color for any n
 
 Journals, specially the ones containing adventures can be full of images. Now instead of just showing the pretty images to the players you can pass them around as handout notes: drag an image page onto the board (in Drawing Tools), or drop it in Case Files and place it from there.
 
-<img width="900" height="692" alt="image" src="https://github.com/user-attachments/assets/d752e887-e9be-4c37-b50a-1c6b6b7c4d1a" />
+<img width="900" alt="image" src="https://github.com/user-attachments/assets/d752e887-e9be-4c37-b50a-1c6b6b7c4d1a" />
 
 ---
 
@@ -178,7 +178,7 @@ The module now automatically adapts to your map size. Whether you are on a small
 
 ## NEW FEATURE >> Rapid Connection Creation:
 
-<img width="781" height="355" alt="image" src="https://github.com/user-attachments/assets/6709fe44-650e-4d25-8505-ed06c5b96726" />
+<img width="781" alt="image" src="https://github.com/user-attachments/assets/6709fe44-650e-4d25-8505-ed06c5b96726" />
 
 Speed up your board building! While dragging a yarn connection (after clicking a pin):
 
@@ -192,7 +192,7 @@ Speed up your board building! While dragging a yarn connection (after clicking a
 
 We reach the peak: we are now able to create only pins and connections. Its practically Zen at this point.
 
-<img width="600" height="462" alt="image" src="https://github.com/user-attachments/assets/bba6ed56-ed40-41b8-84cc-dc2f76df178b" />
+<img width="600" alt="image" src="https://github.com/user-attachments/assets/bba6ed56-ed40-41b8-84cc-dc2f76df178b" />
 
 ---
 
@@ -200,7 +200,7 @@ We reach the peak: we are now able to create only pins and connections. Its prac
 
 You can now create photo notes from all items on a folder. It ignores subfolders, if you want to import a subfolder right-click on it and import. it works for Scenes, Actors, Items and Playlits.
 
-<img width="376" height="427" alt="image" src="https://github.com/user-attachments/assets/34f6229e-3619-4725-9f2e-0673633deafb" />
+<img width="376" alt="image" src="https://github.com/user-attachments/assets/34f6229e-3619-4725-9f2e-0673633deafb" />
 
 ---
 
@@ -208,13 +208,13 @@ You can now create photo notes from all items on a folder. It ignores subfolders
 
 You can now create photo notes from items too: drag an item onto the board (in Drawing Tools), or drop it in Case Files and place it from there. They will be automatically linked to them.
 
-<img width="600" height="468" alt="image" src="https://github.com/user-attachments/assets/c6b6715c-0bbe-4706-8c07-91cfb2530d0e" />
+<img width="600" alt="image" src="https://github.com/user-attachments/assets/c6b6715c-0bbe-4706-8c07-91cfb2530d0e" />
 
 ---
 
 ## FEATURE >> Old Tape Sound Effects:
 
-<img width="609" height="482" alt="image" src="https://github.com/user-attachments/assets/d8a8d34b-8ef8-41f7-9b83-ecb16241fee1" />
+<img width="609" alt="image" src="https://github.com/user-attachments/assets/d8a8d34b-8ef8-41f7-9b83-ecb16241fee1" />
 
 Now you can activate a sound effect filter to make the audio even more immersive. This option is on by default in all Media notes created. Remember to edit and uncheck if you want the original audio.
 
@@ -234,7 +234,7 @@ Connecting lines will always have the player's Foundry color initially. You can 
 
 Open the **Drawing Tools Toolbar** in the scene controls. You will find several custom buttons to populate your board:
 
-<img width="349" height="661" alt="image" src="https://github.com/user-attachments/assets/62d48308-e44a-4f80-b7b3-047cf1663d64" />
+<img width="349" alt="image" src="https://github.com/user-attachments/assets/62d48308-e44a-4f80-b7b3-047cf1663d64" />
 
 ### Note Types
 
@@ -245,7 +245,7 @@ Open the **Drawing Tools Toolbar** in the scene controls. You will find several 
 - **Media (Cassette)**: Visual representation for audio recordings.
 - **Pin Only**: creates a single pin that can be connect to any note and be linked to an object. Access the link by right clicking on it (Open option, Edit to create the Linked Reference).
 
-<img width="800" height="500" alt="image" src="https://github.com/user-attachments/assets/9862eaab-8747-4df5-8153-4a795d1ef19d" />
+<img width="800" alt="image" src="https://github.com/user-attachments/assets/9862eaab-8747-4df5-8153-4a795d1ef19d" />
 
 ---
 
@@ -253,7 +253,7 @@ Open the **Drawing Tools Toolbar** in the scene controls. You will find several 
 
 Don't have a scene? Don't worry, you can use this corkboard scene for starters. Import it in your level and knock yourself out!
 
-<img width="978" height="711" alt="image" src="https://github.com/user-attachments/assets/0ea03a2e-a5fc-4f4e-a0b2-8f9b2b690f66" />
+<img width="900" alt="image" src="https://github.com/user-attachments/assets/0ea03a2e-a5fc-4f4e-a0b2-8f9b2b690f66" />
 
 ### Interaction & Linking
 
