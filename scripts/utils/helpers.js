@@ -1,6 +1,33 @@
 import { MODULE_ID, DEFAULT_PIN_FOLDER, PIN_COLORS, DEFAULT_STAMP_FOLDER, STAMP_IMAGES, FONTS, THEME_ASSETS, DEFAULT_BOARD_THEME } from "../config.js";
 
 // ---------------------------------------------------------------------------
+// Media notes
+// ---------------------------------------------------------------------------
+
+/**
+ * A media note's mode, "audio" or "video": set when the note is created (Audio Note /
+ * Video Note) and never switched. Notes from before the flag existed: video if they
+ * have a videoPath. Decide by this, never by which path is set: an old note may keep
+ * the other mode's path.
+ * @param {object} flags  flags[MODULE_ID] of a media note
+ */
+export function mediaModeOf(flags) {
+  return (flags?.mediaMode ?? (flags?.videoPath ? "video" : "audio")) === "video" ? "video" : "audio";
+}
+
+/**
+ * Whether a media note plays through the lo-fi tape effect (flag `audioEffectEnabled`).
+ * Audio notes: on unless switched off. Video notes: off unless switched on, so a
+ * video keeps its own sound by default.
+ * @param {object} flags  flags[MODULE_ID] of a media note
+ */
+export function tapeEffectOn(flags) {
+  return mediaModeOf(flags) === "video"
+    ? flags?.audioEffectEnabled === true
+    : flags?.audioEffectEnabled !== false;
+}
+
+// ---------------------------------------------------------------------------
 // Board theme
 // ---------------------------------------------------------------------------
 

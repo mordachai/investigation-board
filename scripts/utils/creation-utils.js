@@ -1,5 +1,5 @@
 import { MODULE_ID, FONTS, NOTE_TYPE_LABELS } from "../config.js";
-import { InvestigationBoardState } from "../state.js";
+import { BOARD_LAYER, isBoardActive, boardNotes } from "../canvas/board.js";
 import { getActorDisplayName, getEffectiveScale, getActiveTheme, getDefaultInk } from "./helpers.js";
 import { collaborativeCreate, collaborativeCreateMany, collaborativeUpdate } from "./socket-handler.js";
 import { getEntry, findEntryBySource } from "./case-files.js";
@@ -141,23 +141,6 @@ function buildNoteCreateData({ x, y, width, height, fillColor, fillAlpha, flags 
   };
 }
 
-/**
- * After a note is created while Investigation Board mode is active, Foundry's default
- * interactivity settles a beat after render — force it interactive once that settles.
- * @param {Array} created - Result of collaborativeCreate() (array of created docs, or empty)
- */
-function postCreateFixup(created) {
-  if (InvestigationBoardState.isActive && created?.[0]) {
-    setTimeout(() => {
-      const newDrawing = canvas.drawings.get(created[0].id);
-      if (newDrawing) {
-        newDrawing.eventMode = 'auto';
-        newDrawing.interactiveChildren = true;
-      }
-    }, 250);
-  }
-}
-
 /* -------------------------------------------- */
 /*  Frames: photo ↔ handout                     */
 /* -------------------------------------------- */
@@ -260,7 +243,7 @@ export async function swapNoteFrame(drawingDoc) {
   await collaborativeUpdate(drawingDoc.id, update, drawingDoc.parent?.id);
 }
 
-export async function createNote(noteType, { x = null, y = null } = {}) {
+export async function createNote(noteType, { x = null, y = null, mediaMode = "audio" } = {}) {
   const scene = canvas.scene;
   if (!scene) {
     console.error("Cannot create note: No active scene.");
@@ -269,8 +252,11 @@ export async function createNote(noteType, { x = null, y = null } = {}) {
 
   const sceneScale = getEffectiveScale();
 
-  // Media notes start as audio (cassette) by default; height updates if user sets a videoPath
-  const { width, height } = getNoteDimensions(noteType);
+  // Audio and video are both "media" notes; the mode is chosen here (two toolbar
+  // buttons) and never changes afterwards. A video note is shorter (VHS sprite).
+  const isVideo = noteType === "media" && mediaMode === "video";
+  const { width, height: typeHeight } = getNoteDimensions(noteType);
+  const height = isVideo ? Math.round(width * 0.571) : typeHeight;
 
   // Final coordinates
   let finalX = x;
@@ -282,9 +268,7 @@ export async function createNote(noteType, { x = null, y = null } = {}) {
     // Cascade offset: each existing IB note shifts the new one diagonally so notes
     // don't stack. Step size is 15% of the note's own dimensions, capped at 80 world
     // units per step, cycling every 6 notes back to the centre.
-    const existingCount = canvas.drawings.placeables.filter(
-      d => d.document.flags[MODULE_ID]?.type
-    ).length;
+    const existingCount = boardNotes().length;
     const cascadeStep = existingCount % 6;
     const stepX = Math.min(Math.round(width * 0.15), 80);
     const stepY = Math.min(Math.round(height * 0.15), 80);
@@ -296,7 +280,7 @@ export async function createNote(noteType, { x = null, y = null } = {}) {
   // Get default text from settings (fallback if missing)
   const defaultText = (noteType === "handout" || noteType === "pin" || noteType === "document")
                     ? ""
-                    : (game.settings.get(MODULE_ID, `${noteType}NoteDefaultText`) || "Notes");
+                    : (game.settings.get(MODULE_ID, `${isVideo ? "video" : noteType}NoteDefaultText`) || "Notes");
 
   const extraFlags = {};
 
@@ -324,11 +308,18 @@ export async function createNote(noteType, { x = null, y = null } = {}) {
     extraFlags.title = "";
   }
 
-  // Set default image for media notes (audio/cassette default; swaps to VHS when videoPath is set)
+  // Media notes: audio = cassette with a pin, video = VHS without a pin (no connections)
   if (noteType === "media") {
-    extraFlags.image = getRandomCassetteImage();
-    extraFlags.audioPath = "";
-    // Pin starts as Auto (audio mode). Switches to "none" when user toggles to video.
+    extraFlags.mediaMode = isVideo ? "video" : "audio";
+    if (isVideo) {
+      extraFlags.image = getRandomVideoImage();
+      extraFlags.videoPath = "";
+      extraFlags.videoFormat = "crt";
+      extraFlags.pinColor = "none";
+    } else {
+      extraFlags.image = getRandomCassetteImage();
+      extraFlags.audioPath = "";
+    }
   }
 
   const created = await collaborativeCreate(buildNoteCreateData({
@@ -345,11 +336,10 @@ export async function createNote(noteType, { x = null, y = null } = {}) {
     },
   }), { skipAutoOpen: noteType === "pin" });
 
-  postCreateFixup(created);
 
-  // Switch back to select tool so user can immediately manipulate the note
-  if (InvestigationBoardState.isActive && ui.controls) {
-    ui.controls.activate({ control: "drawings", tool: "select" });
+  // Make sure the select tool is active so the user can immediately move the note
+  if (isBoardActive() && game.activeTool !== "select") {
+    ui.controls.activate({ control: BOARD_LAYER, tool: "select" });
   }
 
   return created?.[0];
@@ -401,7 +391,6 @@ export async function createPhotoNoteFromActor(actor, isUnknown = false, { x: dr
     },
   }), frame), { skipAutoOpen: true });
 
-  postCreateFixup(created);
 }
 
 /**
@@ -443,7 +432,6 @@ export async function createPhotoNoteFromScene(targetScene, { x: dropX = null, y
     },
   }), frame), { skipAutoOpen: true });
 
-  postCreateFixup(created);
 }
 
 /**
@@ -477,7 +465,6 @@ export async function createHandoutNoteFromPage(page, { x: dropX = null, y: drop
     },
   }), frame), { skipAutoOpen: true });
 
-  postCreateFixup(created);
 }
 
 /**
@@ -512,7 +499,6 @@ export async function createMediaNoteFromSound(sound) {
     },
   }), { skipAutoOpen: true });
 
-  postCreateFixup(created);
 }
 
 /**
@@ -554,7 +540,6 @@ export async function createPhotoNoteFromItem(item, { x: dropX = null, y: dropY 
     },
   }), frame), { skipAutoOpen: true });
 
-  postCreateFixup(created);
 }
 
 /**
@@ -869,7 +854,6 @@ export async function createHandoutNoteFromImage(imagePath, { x: dropX = null, y
     },
   }), { skipAutoOpen: true });
 
-  postCreateFixup(created);
 }
 
 /**
@@ -905,7 +889,6 @@ export async function createTextIndexFromPage(page) {
     },
   }));
 
-  postCreateFixup(created);
 }
 
 // Rock Salt is the font the char-budget below was actually measured against
@@ -1103,7 +1086,6 @@ export async function createDocNoteFromPage(page, background = "parchment") {
       },
     }), { skipAutoOpen: false });
 
-    postCreateFixup(created);
     return;
   }
 
@@ -1233,6 +1215,5 @@ export async function createNoteFromEntry(entry, { x: dropX = null, y: dropY = n
   data = await applyFrame(data, frame);
   data.hidden = !entry.revealed;
   const created = await collaborativeCreate(data, { skipAutoOpen: true });
-  postCreateFixup(created);
   return created?.[0];
 }

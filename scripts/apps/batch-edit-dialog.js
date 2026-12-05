@@ -1,7 +1,8 @@
 import { MODULE_ID } from '../config.js';
-import { getAvailablePinFiles, resolvePinImage } from '../utils/helpers.js';
+import { getAvailablePinFiles, resolvePinImage, mediaModeOf } from '../utils/helpers.js';
 import { collaborativeUpdate } from '../utils/socket-handler.js';
 import { drawAllConnectionLines } from '../canvas/connection-manager.js';
+import { getBoardLayer, boardNotes } from '../canvas/board.js';
 
 const ApplicationV2 = foundry.applications.api.ApplicationV2;
 const HandlebarsApplicationMixin = foundry.applications.api.HandlebarsApplicationMixin;
@@ -11,7 +12,7 @@ export class BatchEditDialog extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: 'ib-batch-edit',
     tag: 'div',
-    classes: ['investigation-board-dialog', 'ib-batch-edit-dialog'],
+    classes: ['ib-app', 'investigation-board-dialog', 'ib-batch-edit-dialog'],
     window: {
       title: 'Batch Edit Notes',
       resizable: false,
@@ -48,7 +49,8 @@ export class BatchEditDialog extends HandlebarsApplicationMixin(ApplicationV2) {
       { id: 'photo',    label: 'Photo Notes' },
       { id: 'index',    label: 'Index Cards' },
       { id: 'handout',  label: 'Handouts' },
-      { id: 'media',    label: 'Media Notes' },
+      { id: 'media',    label: 'Audio Notes' },
+      { id: 'video',    label: 'Video Notes' },   // media notes in video mode
       { id: 'pin',      label: 'Pins' },
       { id: 'document', label: 'Document Notes' },
     ];
@@ -130,17 +132,25 @@ export class BatchEditDialog extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   _allNotes() {
-    return canvas.drawings?.placeables.filter(d => d.document.flags[MODULE_ID]?.type) ?? [];
+    return boardNotes();
   }
 
   _selectedNotes() {
-    return canvas.drawings?.controlled.filter(d => d.document.flags[MODULE_ID]?.type) ?? [];
+    return getBoardLayer()?.controlled ?? [];
   }
 
   _getTargetNotes(scope) {
     const all = this._allNotes();
     if (scope.mode === 'selected') return this._selectedNotes();
     if (scope.mode === 'all') return all;
+    // Audio and video notes are both type "media"; the scope tells them apart by mode
+    if (scope.value === 'media' || scope.value === 'video') {
+      const mode = scope.value === 'video' ? 'video' : 'audio';
+      return all.filter(d => {
+        const flags = d.document.flags[MODULE_ID];
+        return flags.type === 'media' && mediaModeOf(flags) === mode;
+      });
+    }
     return all.filter(d => d.document.flags[MODULE_ID].type === scope.value);
   }
 
@@ -208,7 +218,7 @@ export class BatchEditDialog extends HandlebarsApplicationMixin(ApplicationV2) {
       const update = {};
       const flags = note.document.flags[MODULE_ID];
 
-      const isVideoMedia = flags.type === 'media' && (flags.mediaMode === 'video' || !!flags.videoPath);
+      const isVideoMedia = flags.type === 'media' && mediaModeOf(flags) === 'video';
       if (this.#pinColor !== null && flags.type !== 'handout' && !isVideoMedia) {
         update[`flags.${MODULE_ID}.pinColor`] = this.#pinColor;
         pinCount++;

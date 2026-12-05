@@ -1,5 +1,5 @@
 import { MODULE_ID } from "../config.js";
-import { getActorDisplayName, openDocument } from "./helpers.js";
+import { getActorDisplayName, openDocument, mediaModeOf } from "./helpers.js";
 import { stripHtml, composeEntryText } from "./creation-utils.js";
 
 /**
@@ -76,7 +76,7 @@ function linkedUuid(flags) {
  */
 function mediaOf(flags) {
   if (flags?.type !== "media") return null;
-  const video = (flags.mediaMode ?? (flags.videoPath ? "video" : "audio")) === "video";
+  const video = mediaModeOf(flags) === "video";
   const src = video ? flags.videoPath : flags.audioPath;
   return src ? { kind: video ? "video" : "audio", src } : null;
 }

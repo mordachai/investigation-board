@@ -25,7 +25,7 @@ export class AppearanceDialog extends HandlebarsApplicationMixin(ApplicationV2) 
   static DEFAULT_OPTIONS = {
     id: "ib-appearance",
     tag: "div",
-    classes: ["ib-appearance-app"],
+    classes: ["ib-app", "ib-appearance-app"],
     window: {
       title: "Investigation Board: Appearance",
       resizable: false,

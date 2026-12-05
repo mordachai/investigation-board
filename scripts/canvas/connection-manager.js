@@ -1,5 +1,5 @@
 import { MODULE_ID, DEFAULT_CONNECTION_LINE_WIDTH, DEFAULT_CONNECTION_LINE_STYLE } from "../config.js";
-import { InvestigationBoardState } from "../state.js";
+import { getBoardLayer, isBoardActive, boardNotes } from "./board.js";
 import { collaborativeUpdate } from "../utils/socket-handler.js";
 import { getEffectiveScale } from "../utils/helpers.js";
 import { isVeiledAt } from "../utils/revelation.js";
@@ -455,7 +455,7 @@ function inheritedHiddenIds() {
   const sceneId = canvas?.scene?.id ?? null;
   if (_inheritedHidden?.sceneId === sceneId) return _inheritedHidden.ids;
   const ids = new Set();
-  const notes = (canvas?.drawings?.placeables ?? []).filter(d => d.document.flags?.[MODULE_ID]?.type);
+  const notes = boardNotes();
   const byId = new Map(notes.map(d => [d.document.id, d]));
   const adj = new Map();
   const link = (a, b) => {
@@ -511,12 +511,12 @@ export function isUnderVeil(drawing) {
 }
 
 export function updatePins() {
-  if (!canvas || !canvas.ready || !canvas.drawings) return;
+  if (!canvas || !canvas.ready || !getBoardLayer()) return;
 
   // Re-derive attached-pin visibility; placeables whose inherited state flipped
   // re-run their state/visibility refresh (isVisible / _getTargetAlpha read it).
   invalidateBoardVisibility();
-  for (const d of canvas.drawings.placeables) {
+  for (const d of boardNotes()) {
     if (!d.document.flags?.[MODULE_ID]?.type) continue;
     const inherited = isInheritedHidden(d);
     if (d._ibInheritedHidden !== inherited) {
@@ -528,14 +528,14 @@ export function updatePins() {
   if (!pinsContainer || pinsContainer.destroyed) {
     pinsContainer = new PIXI.Container();
     pinsContainer.zIndex = 20;
-    canvas.drawings.addChild(pinsContainer);
+    getBoardLayer().addChild(pinsContainer);
   } else {
     pinsContainer.removeChildren();
   }
 
   const lineStyle = game.settings.get(MODULE_ID, "connectionLineStyle") || DEFAULT_CONNECTION_LINE_STYLE;
 
-  canvas.drawings.placeables.forEach(drawing => {
+  boardNotes().forEach(drawing => {
     const noteData = drawing.document.flags[MODULE_ID];
     if (noteData && drawing.pinSprite) {
       drawing.zIndex = 0;
@@ -581,7 +581,7 @@ export function updatePins() {
           drawing.pinSprite._ibPointerDownBound = true;
           drawing.pinSprite.on('pointerdown', (event) => {
             const liveNoteData = drawing.document.flags[MODULE_ID];
-            if (event.button === 2 && InvestigationBoardState.isActive && liveNoteData?.type === "pin") {
+            if (event.button === 2 && isBoardActive() && liveNoteData?.type === "pin") {
               // Right-click on a standalone pin: open the context menu.
               // _showContextMenu synchronously cancels connection mode (resetPinConnectionState)
               // before its first await, which removes the stage-level onCanvasRightClick listener
@@ -672,7 +672,7 @@ function findNearestAnchor(worldX, worldY, excludeDrawing) {
   let best = null;
   let bestDist = radius;
 
-  canvas.drawings.placeables.forEach(d => {
+  boardNotes().forEach(d => {
     if (d === excludeDrawing) return;
     const noteData = d.document.flags[MODULE_ID];
     if (!noteData || !d.pinSprite) return;
@@ -698,7 +698,7 @@ function findNearestAnchor(worldX, worldY, excludeDrawing) {
 // a plain click is naturally a no-op.
 function onAnchorPointerDown(event, drawing, side) {
   event.stopPropagation();
-  if (!InvestigationBoardState.isActive) return;
+  if (!isBoardActive()) return;
   if (anchorDragState || rewireDragState) return;
 
   const startPos = drawing._getAnchorPosition(side);
@@ -706,8 +706,8 @@ function onAnchorPointerDown(event, drawing, side) {
   if (!connectionPreviewLine) {
     connectionPreviewLine = new PIXI.Graphics();
     connectionPreviewLine.zIndex = 15;
-    canvas.drawings.sortableChildren = true;
-    canvas.drawings.addChild(connectionPreviewLine);
+    getBoardLayer().sortableChildren = true;
+    getBoardLayer().addChild(connectionPreviewLine);
   }
 
   const onMove = (moveEvent) => {
@@ -756,7 +756,7 @@ export function requestGlobalRedraw() {
  * @param {number} animationOffset - Current offset for marching ants effect
  */
 export function drawAllConnectionLines(animationOffset = 0) {
-  if (!canvas || !canvas.ready || !canvas.drawings) return;
+  if (!canvas || !canvas.ready || !getBoardLayer()) return;
   const sceneScale = getEffectiveScale();
 
   // Reposition pins if containers are missing or count mismatch (safety check).
@@ -764,17 +764,17 @@ export function drawAllConnectionLines(animationOffset = 0) {
   // video-media notes have none, so comparing against all IB notes caused a permanent
   // mismatch that ran updatePins() (listener churn) on every redraw, including every
   // ticker frame while an edit dialog is open.
-  const expectedPinCount = canvas.drawings.placeables.filter(d => d.document.flags[MODULE_ID] && d.pinSprite).length;
+  const expectedPinCount = boardNotes().filter(d => d.document.flags[MODULE_ID] && d.pinSprite).length;
   if (!pinsContainer || pinsContainer.destroyed || pinsContainer.children.length !== expectedPinCount) {
     updatePins();
   }
 
-  canvas.drawings.sortableChildren = true;
+  getBoardLayer().sortableChildren = true;
 
   if (!connectionLinesContainer || connectionLinesContainer.destroyed) {
     connectionLinesContainer = new PIXI.Graphics();
     connectionLinesContainer.zIndex = 10;
-    canvas.drawings.addChild(connectionLinesContainer);
+    getBoardLayer().addChild(connectionLinesContainer);
   } else {
     connectionLinesContainer.clear();
   }
@@ -791,7 +791,7 @@ export function drawAllConnectionLines(animationOffset = 0) {
 
   const useAnchors = (game.settings.get(MODULE_ID, "connectionLineStyle") || DEFAULT_CONNECTION_LINE_STYLE) === "circuit";
 
-  canvas.drawings.placeables.forEach(drawing => {
+  boardNotes().forEach(drawing => {
     const noteData = drawing.document.flags[MODULE_ID];
     if (!noteData) return;
 
@@ -803,7 +803,7 @@ export function drawAllConnectionLines(animationOffset = 0) {
     // In circuit mode each connection can use a different sourceAnchor, so this can't be
     // hoisted above the per-connection loop the way the single classic pin position was.
     connections.forEach(conn => {
-      const targetDrawing = canvas.drawings.get(conn.targetId);
+      const targetDrawing = getBoardLayer()?.get(conn.targetId);
       if (!targetDrawing) return;
       const lineHidden = isBoardHidden(drawing) || isBoardHidden(targetDrawing);
       if (lineHidden && !game.user.isGM) return;
@@ -870,14 +870,14 @@ export function stopConnectionAnimation() {
 export function showConnectionNumbers(sourceDrawingId) {
   clearConnectionNumbers();
 
-  const sourceDrawing = canvas.drawings.get(sourceDrawingId);
+  const sourceDrawing = getBoardLayer()?.get(sourceDrawingId);
   if (!sourceDrawing) return;
 
   const connections = sourceDrawing.document.flags[MODULE_ID]?.connections || [];
   const sceneScale = getEffectiveScale();
 
   connections.forEach((conn, index) => {
-    const targetDrawing = canvas.drawings.get(conn.targetId);
+    const targetDrawing = getBoardLayer()?.get(conn.targetId);
     if (!targetDrawing) return;
 
     const noteData = targetDrawing.document.flags[MODULE_ID];
@@ -908,7 +908,7 @@ export function showConnectionNumbers(sourceDrawingId) {
     );
     numberText.zIndex = 100;
 
-    canvas.drawings.addChild(numberText);
+    getBoardLayer().addChild(numberText);
     connectionNumberOverlays.push(numberText);
   });
 }
@@ -947,8 +947,8 @@ function startConnectionPreview(drawing) {
   if (!connectionPreviewLine) {
     connectionPreviewLine = new PIXI.Graphics();
     connectionPreviewLine.zIndex = 15;
-    canvas.drawings.sortableChildren = true;
-    canvas.drawings.addChild(connectionPreviewLine);
+    getBoardLayer().sortableChildren = true;
+    getBoardLayer().addChild(connectionPreviewLine);
   }
 
   canvas.stage.on('pointermove', onMouseMovePreview);
@@ -976,7 +976,7 @@ export function clearConnectionPreview() {
  * @returns {CustomDrawing[]}
  */
 function findNotesWithIncomingConnections(targetId) {
-  return canvas.drawings.placeables.filter(d => {
+  return boardNotes().filter(d => {
     if (d.document.id === targetId) return false;
     return d.document.flags[MODULE_ID]?.connections?.some(c => c.targetId === targetId);
   });
@@ -1059,13 +1059,13 @@ function findConnectionNearPoint(worldX, worldY, tolerance) {
   let best = null;
   let bestDist = tolerance;
 
-  canvas.drawings.placeables.forEach(sourceDrawing => {
+  boardNotes().forEach(sourceDrawing => {
     const noteData = sourceDrawing.document.flags[MODULE_ID];
     if (!noteData) return;
     const connections = noteData.connections || [];
 
     connections.forEach((conn, connIndex) => {
-      const targetDrawing = canvas.drawings.get(conn.targetId);
+      const targetDrawing = getBoardLayer()?.get(conn.targetId);
       if (!targetDrawing) return;
 
       const sourceSide = conn.sourceAnchor || "top";
@@ -1119,8 +1119,8 @@ async function beginRewireDrag(hit) {
   if (!connectionPreviewLine) {
     connectionPreviewLine = new PIXI.Graphics();
     connectionPreviewLine.zIndex = 15;
-    canvas.drawings.sortableChildren = true;
-    canvas.drawings.addChild(connectionPreviewLine);
+    getBoardLayer().sortableChildren = true;
+    getBoardLayer().addChild(connectionPreviewLine);
   }
 
   const onMove = (moveEvent) => {
@@ -1175,7 +1175,7 @@ async function beginRewireDrag(hit) {
 function onStagePointerDownForRewire(event) {
   if (event.button !== 0) return;
   if (!event.shiftKey) return;
-  if (!InvestigationBoardState.isActive) return;
+  if (!isBoardActive()) return;
   if (anchorDragState || rewireDragState || pinConnectionFirstNote) return;
   const style = game.settings.get(MODULE_ID, "connectionLineStyle") || DEFAULT_CONNECTION_LINE_STYLE;
   if (style !== "circuit") return;
@@ -1233,7 +1233,7 @@ export function cancelAnchorOrRewireDrag() {
 function onPinPointerDown(event, drawing) {
   event.stopPropagation();
 
-  if (!InvestigationBoardState.isActive) return;
+  if (!isBoardActive()) return;
 
   const noteData = drawing.document.flags[MODULE_ID];
   if (!noteData) return;
@@ -1452,9 +1452,9 @@ async function onCanvasClick(event) {
         await collaborativeUpdate(newNote.id, { [`flags.${MODULE_ID}.pinColor`]: firstNoteData.pinColor });
       }
 
-      // Wait a bit for the drawing to be registered in canvas.drawings
+      // Wait a bit for the note to be drawn on the board layer
       setTimeout(() => {
-        const targetDrawing = canvas.drawings.get(newNote.id);
+        const targetDrawing = getBoardLayer()?.get(newNote.id);
         if (targetDrawing) {
           createConnection(pinConnectionFirstNote, targetDrawing);
           resetPinConnectionState();
@@ -1535,7 +1535,7 @@ function onCanvasRightClick(event) {
         const newNote = await m.createNote(type.id, { x: posX, y: posY });
         if (newNote) {
           setTimeout(() => {
-            const targetDrawing = canvas.drawings.get(newNote.id);
+            const targetDrawing = getBoardLayer()?.get(newNote.id);
             if (targetDrawing) {
               createConnection(pinConnectionFirstNote, targetDrawing);
               resetPinConnectionState();
@@ -1608,7 +1608,7 @@ export function isInConnectionMode() {
  * @param {CustomDrawing} drawing
  */
 export function beginConnectionFrom(drawing) {
-  if (!InvestigationBoardState.isActive) return;
+  if (!isBoardActive()) return;
   _startConnectionMode(drawing);
 }
 

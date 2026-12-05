@@ -25,7 +25,9 @@
                              style="color: {{textColor}}; font-size: {{mediaLabelFontSize}}px;">{{text}}</div>
                         {{/if}}
                     </div>
-                    {{#if audioPath}}
+                    {{#if isVideoDisplay}}
+                        <div class="no-audio-msg">No video file linked to this note.</div>
+                    {{else if audioPath}}
                         <div class="media-interface">
                             <div class="audio-player-container">
                                 <audio class="local-audio-player" controls src="{{audioPath}}"></audio>

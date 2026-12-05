@@ -1,5 +1,7 @@
 import { MODULE_ID, SOCKET_NAME, VIDEO_FORMATS } from '../config.js';
 import { socket, activeVideoBroadcasts } from '../utils/socket-handler.js';
+import { tapeEffectOn } from '../utils/helpers.js';
+import { applyTapeEffectToElement } from '../utils/audio-utils.js';
 
 const ApplicationV2 = foundry.applications.api.ApplicationV2;
 const HandlebarsApplicationMixin =
@@ -32,7 +34,7 @@ export class VideoPlayer extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static DEFAULT_OPTIONS = {
     tag: 'div',
-    classes: ['ib-video-player'],
+    classes: ['ib-app', 'ib-video-player'],
     window: {
       title: 'Video',
       resizable: true,
@@ -104,6 +106,10 @@ export class VideoPlayer extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!video) return;
 
     video.volume = 0.8;
+
+    // Lo-fi tape effect on the video's sound (per note, off by default for video).
+    // Routed like audio notes: through the Music channel, so its volume slider applies.
+    if (tapeEffectOn(this.document.flags[MODULE_ID])) applyTapeEffectToElement(video);
 
     // ---- GM BROADCAST EVENTS ----
     if (game.user.isGM) {

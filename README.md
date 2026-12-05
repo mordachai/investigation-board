@@ -15,9 +15,20 @@ https://github.com/mordachai/investigation-board/releases/download/v4.10.1/modul
 
 # Investigation Board
 
-![Foundry v14](https://img.shields.io/badge/foundry-v14-blue?style=for-the-badge) ![Github All Releases](https://img.shields.io/github/downloads/mordachai/investigation-board/total.svg?style=for-the-badge) ![GitHub Release](https://img.shields.io/github/v/release/mordachai/investigation-board?display_name=tag&style=for-the-badge&label=Current%20version&cacheSeconds=60&v=5.14.1)
+![Foundry v14](https://img.shields.io/badge/foundry-v14-blue?style=for-the-badge) ![Github All Releases](https://img.shields.io/github/downloads/mordachai/investigation-board/total.svg?style=for-the-badge) ![GitHub Release](https://img.shields.io/github/v/release/mordachai/investigation-board?display_name=tag&style=for-the-badge&label=Current%20version&cacheSeconds=60&v=6.0.0)
 
 A Foundry VTT module that lets everyone create, edit, and move sticky and photo notes on the scene. A must-have for investigative games like City of Mist, Call of Cthulhu, and all your conspiracy adventures.
+
+## 6.0.0 >> The board has its own toolbar
+
+Notes no longer live in the Drawing Tools. They have their own **Investigation Board** group in the scene controls (magnifying glass icon), with its own layer: drawing tools can't grab notes, and the board can't grab drawings.
+
+- **Players no longer need "Use Drawing Tools".** Everyone gets the Investigation Board toolbar. If you granted that permission only for this module, you can remove it in *Configure Permissions*.
+- Players' new notes are created by the GM's client, so **a GM must be online** for players to create notes (editing already worked this way). Players you give "Use Drawing Tools" still create notes directly.
+- The **Delete** key deletes any selected note, for everyone, like the right-click Delete.
+- **Copy / paste** (Ctrl+C / Ctrl+V) works for players too. Cut (Ctrl+X) is GM-only; for players it copies.
+- **Ctrl+Z** on the board undoes note changes; Ctrl+Z in the Drawing Tools no longer touches notes.
+- **Audio and video notes are separate**: the toolbar has a *Create Audio Note* (cassette) and a *Create Video Note* (VHS) button, replacing the Media Note with its audio/video switch. Existing media notes keep their mode.
 
 ## NEW FEATURE >> Clue Journal (GM) >> [Check YouTube Video](https://youtu.be/67_GnZ-NBzs)
 
@@ -39,7 +50,7 @@ Run your mystery from a journal. Write your case notes as usual and drop your cl
 
 <img width="862" height="739" alt="image" src="https://github.com/user-attachments/assets/c6d5dd79-ab16-4a7a-8774-58da64f41ecd" />
 
-A GM-only folder for the clues your players can find. Open it with the **Case Files** button in the Drawing Tools.
+A GM-only folder for the clues your players can find. Open it with the **Case Files** button in the Investigation Board toolbar.
 
 - **Drop in** Actors, Items, Scenes, Journals, journal pages, playlist sounds or whole Folders.
 - **Organize** them in groups, with private GM comments.
@@ -96,7 +107,7 @@ Also added two new fonts for the theme: Orbitron and Share Tech Mono.
 
 ## NEW FEATURE >> Batch Edit Connections
 
-Now we have a button in the Drawing Tools that displays a panel where you can batch edit pins and yarn connections.
+Now we have a button in the Investigation Board toolbar that displays a panel where you can batch edit pins and yarn connections.
 
 <img width="900" alt="image" src="https://github.com/user-attachments/assets/3db14754-1884-48dd-87ac-6de9434c9c3f" />
 
@@ -171,7 +182,7 @@ Sticky notes now have color options. You can also choose the ink color for any n
 
 ## FEATURE >> Handout Notes from Images in Journals:
 
-Journals, specially the ones containing adventures can be full of images. Now instead of just showing the pretty images to the players you can pass them around as handout notes: drag an image page onto the board (in Drawing Tools), or drop it in Case Files and place it from there.
+Journals, specially the ones containing adventures can be full of images. Now instead of just showing the pretty images to the players you can pass them around as handout notes: drag an image page onto the board (with the Investigation Board toolbar active), or drop it in Case Files and place it from there.
 
 <img width="900" alt="image" src="https://github.com/user-attachments/assets/d752e887-e9be-4c37-b50a-1c6b6b7c4d1a" />
 
@@ -179,7 +190,7 @@ Journals, specially the ones containing adventures can be full of images. Now in
 
 ## FEATURE >> Handout Notes from Clipboard buffer:
 
-If you Ctrl+C an area in your screen and Ctrl+V while in Drawing mode a note will appear. Even better, if you copy an image file in your file explorer and Control+V in canvas a note will be created with the correct transparency set if the image has transparency.
+If you Ctrl+C an area in your screen and Ctrl+V while the Investigation Board toolbar is active a note will appear. Even better, if you copy an image file in your file explorer and Control+V in canvas a note will be created with the correct transparency set if the image has transparency.
 
 ---
 
@@ -219,7 +230,7 @@ You can now create photo notes from all items on a folder. It ignores subfolders
 
 ## FEATURE >> Notes From Items:
 
-You can now create photo notes from items too: drag an item onto the board (in Drawing Tools), or drop it in Case Files and place it from there. They will be automatically linked to them.
+You can now create photo notes from items too: drag an item onto the board (with the Investigation Board toolbar active), or drop it in Case Files and place it from there. They will be automatically linked to them.
 
 <img width="600" alt="image" src="https://github.com/user-attachments/assets/c6b6715c-0bbe-4706-8c07-91cfb2530d0e" />
 
@@ -239,13 +250,13 @@ Click on a pin, click on the other. That's it.
 
 Connecting lines will always have the player's Foundry color initially. You can change it in the Edit menu.
 
-**REMEMBER: YOU NEED TO BE IN DRAW MODE TO MAKE ALL OF THIS**
+**REMEMBER: THE INVESTIGATION BOARD TOOLBAR MUST BE ACTIVE TO DO ALL OF THIS**
 
 ---
 
 ## How to Use
 
-Open the **Drawing Tools Toolbar** in the scene controls. You will find several custom buttons to populate your board:
+Open the **Investigation Board** toolbar (magnifying glass) in the scene controls. You will find several buttons to populate your board:
 
 <img width="349" alt="image" src="https://github.com/user-attachments/assets/62d48308-e44a-4f80-b7b3-047cf1663d64" />
 
@@ -255,7 +266,8 @@ Open the **Drawing Tools Toolbar** in the scene controls. You will find several 
 - **Photo Note**: Polaroid-style frames. Perfect for suspects, locations, or evidence.
 - **Index Card**: Larger lined cards for more detailed notes or descriptions.
 - **Handout**: Image-only notes like maps, pictures, or documents.
-- **Media (Cassette)**: Visual representation for audio recordings.
+- **Audio Note (Cassette)**: Visual representation for audio recordings.
+- **Video Note (VHS)**: Opens the video in a player with a chosen format (CRT, CCTV, flat screen, film projector, cellphone) and effects.
 - **Pin Only**: creates a single pin that can be connect to any note and be linked to an object. Access the link by right clicking on it (Open option, Edit to create the Linked Reference).
 
 <img width="800" alt="image" src="https://github.com/user-attachments/assets/9862eaab-8747-4df5-8153-4a795d1ef19d" />
@@ -271,7 +283,7 @@ Don't have a scene? Don't worry, you can use this corkboard scene for starters. 
 ### Interaction & Linking
 
 - **Double Click**: Opens the **Note Previewer**, a high-resolution view of the note and its contents.
-- **Edit & Drag**: Move notes around by selecting them. Note that you must be in the **Drawing Tools** layer to manipulate notes.
+- **Edit & Drag**: Move notes around by selecting them. Note that the **Investigation Board** toolbar must be active to manipulate notes.
 - **Linked Objects**: You can drag and drop Actors, Items, Journal Pages, or Scenes directly onto a note (or into its configuration sheet) to link them. This creates a clickable reference in the note's preview for quick access.
 - **Context Menu (Right-Click)**: Right-clicking any note opens a custom menu allowing you to:
   - **Edit**: Open the configuration sheet.
@@ -284,7 +296,7 @@ Don't have a scene? Don't worry, you can use this corkboard scene for starters. 
 
 ### Directory Integration
 
-You can quickly create notes straight from your Foundry sidebars. With the Drawing Tools active, **drag a document onto the board**:
+You can quickly create notes straight from your Foundry sidebars. With the Investigation Board toolbar active, **drag a document onto the board**:
 
 - **Actors**: a Photo Note with the actor's portrait and name. Drop an actor onto an existing Photo Note to replace its photo and name (a note showing "???" keeps "???").
 - **Items** and **Scenes**: a Photo Note with the thumbnail and name.
@@ -297,7 +309,7 @@ Right-click menus:
 
 - **Actors, Items, Scenes, Journals, journal pages** (GM): **Discovered by Players** / **Hide from Players**, and for Actors **Partially Discovered** / **Fully Discovered**. See Case Files.
 - **Journal text pages**: **Text to Document Note**.
-- **Playlists**: right-click a sound to create a **Media Note** pre-linked to that audio file, or a whole playlist to import it as notes.
+- **Playlists**: right-click a sound to create an **Audio Note** pre-linked to that audio file, or a whole playlist to import it as notes.
 - **Folders** (GM): import every document in the folder as notes.
 
 > **Note for Players:** you can drag Image Pages from journals you can see onto the board to create Handout notes and share evidence with the group!
@@ -313,7 +325,7 @@ Game Settings → Investigation Board.
 **Buttons**
 
 - **Configure Appearance**: board theme (Classic or Sci-Fi), font and base font size, default note and ink colors (each player picks their own), pins (random or none) and the pin images folder, stamp color and folder, connection line width and style (yarn or circuit).
-- **Configure Player Permissions** (GM): choose what players can do with the board (drawing tools, browsing and uploading files) without opening World Permissions.
+- **Configure Player Permissions** (GM): let players browse or upload files without opening World Permissions. Optional: the board itself needs no permissions.
 - **Configure Note Defaults** (GM): default size and placeholder text for each note type.
 
 **Scale & Layout**
@@ -333,7 +345,6 @@ Game Settings → Investigation Board.
 **Advanced**
 
 - **Character Name Key**: which field gives the name on photo notes made from actors (e.g. `prototypeToken.name`, or `system.alias` for Blades in the Dark).
-- **Show Setup Warning**: reminds the GM when players lack the permissions the board needs.
 
 ---
 

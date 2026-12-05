@@ -1,5 +1,3 @@
-import { MODULE_ID } from "../config.js";
-
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 // Roles a permission switch applies to: Player, Trusted Player, Assistant GM.
@@ -11,16 +9,10 @@ const PLAYER_ROLES = [
 ];
 
 /**
- * The permissions this dialog manages. `recommended` ones are applied by the
- * "Apply recommended" button; the rest are opt-in and never touched by it.
+ * The permissions this dialog manages. The board itself needs none (notes have their
+ * own toolbar; players' notes are created by the GM's client). These are opt-in.
  */
 const PERMISSIONS = [
-  {
-    key: "DRAWING_CREATE",
-    label: "Use Drawing Tools",
-    hint: "Create, move, edit and connect notes. Safe.",
-    recommended: true,
-  },
   {
     key: "FILES_BROWSE",
     label: "Browse Files",
@@ -53,15 +45,11 @@ function readPermissions() {
   return perms;
 }
 
-function nonGMUsers() {
-  return game.users.filter(u => !u.isGM);
-}
-
 export class SetupWarningDialog extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: "ib-setup-warning",
     tag: "div",
-    classes: ["ib-setup-warning-app"],
+    classes: ["ib-app", "ib-setup-warning-app"],
     window: {
       title: "Investigation Board: Player Setup",
       resizable: false,
@@ -73,7 +61,6 @@ export class SetupWarningDialog extends HandlebarsApplicationMixin(ApplicationV2
     },
     actions: {
       dismiss: SetupWarningDialog.#onDismiss,
-      disableWarning: SetupWarningDialog.#onDisableWarning,
     }
   };
 
@@ -82,17 +69,6 @@ export class SetupWarningDialog extends HandlebarsApplicationMixin(ApplicationV2
       template: "modules/investigation-board/templates/setup-warning.html"
     }
   };
-
-  /**
-   * True when the one permission the board actually needs (Use Drawing Tools) is
-   * missing for some player role. File permissions are optional and never trigger the dialog.
-   */
-  static needsAttention() {
-    const perms = readPermissions();
-    const roles = [...new Set(nonGMUsers().map(u => u.role))];
-    if (roles.length === 0) roles.push(CONST.USER_ROLES.PLAYER);
-    return !roles.every(role => perms.DRAWING_CREATE.includes(role));
-  }
 
   async _prepareContext(options) {
     const perms = readPermissions();
@@ -134,25 +110,7 @@ export class SetupWarningDialog extends HandlebarsApplicationMixin(ApplicationV2
     }
   }
 
-  /**
-   * First time the module runs in a world: turn on the recommended permissions
-   * automatically. Returns true when it ran (so the caller can show the dialog once).
-   */
-  static async firstRunSetup() {
-    if (!game.user.isGM || game.settings.get(MODULE_ID, "setupInitialized")) return false;
-    for (const p of PERMISSIONS.filter(p => p.recommended)) {
-      await SetupWarningDialog.#setPermission(p.key, true);
-    }
-    await game.settings.set(MODULE_ID, "setupInitialized", true);
-    return true;
-  }
-
   static #onDismiss() {
-    this.close();
-  }
-
-  static async #onDisableWarning() {
-    await game.settings.set(MODULE_ID, "showSetupWarning", false);
     this.close();
   }
 }

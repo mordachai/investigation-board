@@ -51,7 +51,7 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: "ib-case-files",
     tag: "div",
-    classes: ["ib-case-files-app"],
+    classes: ["ib-app", "ib-case-files-app"],
     window: {
       title: "Case Files",
       icon: "fa-solid fa-box-archive",
