@@ -129,6 +129,19 @@
   color: var(--ib-ink);
 }
 
+/* Window header: systems style h1-h4 margins (the title is an h1) and `form button`
+   (a document sheet is one <form>, header included). Keep Foundry's own header look. */
+.ib-app .window-header .window-title {
+  margin: 0;
+}
+:where(.ib-app) .window-header :where(button) {
+  background: none;
+  border: none;
+  box-shadow: none;
+  color: inherit;
+  text-transform: none;
+}
+
 /* EDIT FORM  */
 /* 
 .note-config-wrapper {
@@ -601,16 +614,18 @@ body.investigation-board-mode .drawing:not([data-investigation-note='true']) {
   box-shadow: 0 0 5px rgba(63, 81, 181, 0.6);
 }
 
+/* Check mark drawn with borders, not an icon font (Foundry 14 ships Font Awesome 7;
+   the old 'Font Awesome 6 Pro' glyph rendered as an empty square). */
 .ib-dialog .color-option.active::after {
-  content: '\f00c';
-  font-family: 'Font Awesome 6 Pro';
-  font-weight: 900;
-  font-size: 10px;
-  color: rgba(0, 0, 0, 0.7);
+  content: '';
   position: absolute;
-  top: 50%;
+  top: 45%;
   left: 50%;
-  transform: translate(-50%, -50%);
+  width: 5px;
+  height: 10px;
+  border: solid rgba(0, 0, 0, 0.7);
+  border-width: 0 2px 2px 0;
+  transform: translate(-50%, -50%) rotate(45deg);
 }
 
 /* Light checkmark for dark ink colors */
@@ -618,7 +633,7 @@ body.investigation-board-mode .drawing:not([data-investigation-note='true']) {
 .ib-dialog .color-option.active[data-color='#cc0000']::after,
 .ib-dialog .color-option.active[data-color='#006600']::after,
 .ib-dialog .color-option.active[data-color='#0000cc']::after {
-  color: rgba(255, 255, 255, 0.8);
+  border-color: rgba(255, 255, 255, 0.85);
 }
 
 /* ========================= */
