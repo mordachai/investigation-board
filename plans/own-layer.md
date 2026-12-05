@@ -1,8 +1,9 @@
 # Plan: Investigation Board on its own canvas layer
 
 **Branch:** `own-layer` (from `main` at `e247efe`, revelation maps merged)
-**Status: PLAN.** No code written yet.
-**Release order:** first release `main` as it is now (revelation maps), test it, ship it. This plan is the release after that.
+**Status: PLAN, decisions made.** No code written yet.
+**Release order:** first release `main` as it is now (revelation maps, 5.x), test it, ship it. This plan is **6.0.0**, the release after that.
+**Compatibility:** none maintained. 6.0.0 is for people who choose to update; no workarounds for other modules, load order or old setups. (Existing notes still load, because they are still Drawing documents, but that is a side effect, not a goal.)
 
 Every statement about Foundry core below was checked against the installed v14 source (`D:\FoundryVTT-14\App\resources\app\client`, abbreviated `core/`). Anything not checked that way is marked **UNVERIFIED**. Nothing here has been tried in a running Foundry client yet.
 
@@ -35,10 +36,11 @@ Notes are still stored as **Drawing documents**. No data migration: existing sce
 
 ## What users will see
 
-- A new **Investigation Board** group in the left toolbar: Select, the six note tools, Batch Edit, Case Files (GM).
+- A new **Investigation Board** group in the left toolbar, visible to everyone: Select, the six note tools, Batch Edit, Case Files (GM).
 - The IB tools are gone from the Drawings group. The Drawings group is normal core again.
 - Notes can only be selected and moved while the Investigation Board group is active (as now with Drawings). Drawing tools can no longer grab notes, and the IB tools can no longer grab drawings.
 - Players without "Use Drawing Tools" can use the board. Their new notes are created by the GM's client through the socket, so **the GM must be online for players to create notes** (editing already works this way).
+- The Delete key deletes any selected note, for every user, like the right-click Delete.
 - Existing worlds keep whatever permissions they have. The module stops granting `DRAWING_CREATE`; it does not take it away.
 
 ---
@@ -63,7 +65,7 @@ Notes are still stored as **Drawing documents**. No data migration: existing sce
 - `CONFIG.Canvas.layers.investigation = { layerClass: BoardLayer, group: "interface" }`.
 - `CONFIG.Drawing.documentClass = class extends CONFIG.Drawing.documentClass { get layer() { … } }`: notes → `canvas.investigation`, everything else → `super.layer`. Subclass whatever class is configured at that moment, so a system's own class is kept.
 - Make the Drawings layer skip notes: `CONFIG.Canvas.layers.drawings.layerClass = class extends <current class> { *viewedDocuments() { …non-notes… } }`, same "extend what's there" rule.
-- **Load order risk:** a module that replaces `CONFIG.Drawing.documentClass` or the drawings layer class *after* us, without extending ours, undoes this. Notes would then appear on the Drawings layer again. Worth a console warning on `ready` if `canvas.drawings` contains notes.
+- A module that replaces either class *after* us, without extending ours, would put notes back on the Drawings layer. Not handled (no compatibility work in 6.0.0).
 
 ### 3. Remove "IB mode"
 
@@ -85,8 +87,8 @@ Replace `InvestigationBoardState.isActive` with `isBoardActive()`:
 
 - Move the tools from `getSceneControlButtons` (`main.js:164-234`) into `BoardLayer.prepareSceneControls()`.
 - `creation-utils.js:352`: `ui.controls.activate({ control: "investigation", tool: "select" })`.
-- Visible to everyone. Case Files stays GM-only.
-- Icon and title: to be decided (see Decisions).
+- Visible to everyone (`visible` not set). Case Files stays GM-only.
+- Title "Investigation Board". Icon: `fa-solid fa-magnifying-glass` (proposal; the thumbtack is taken by the pin tool, the archive box by Case Files).
 
 ### 5. Replace drawings-layer references
 
@@ -114,14 +116,15 @@ Connection mode itself (`canvas.stage` listeners in `connection-manager.js`) doe
 - Core paste calls `canvas.scene.createEmbeddedDocuments` directly, which fails for players without the permission. Override `pasteObjects` on `BoardLayer` to go through `collaborativeCreateMany`. The existing `preCreateDrawing` hook (clear connections, no auto-open) keeps working.
 - Cut moves documents across scenes in core (`placeables-layer.mjs:920-947`). For players this would need a socket delete too: treat Cut as Copy for non-GMs.
 
-**Delete key**
-- Today, and after this change unless decided otherwise: a player can only delete notes they authored with the Delete key; everyone can delete any note from the right-click menu (`collaborativeDelete`). See Decisions.
+**Delete key** (decided: any note, for everyone)
+- Today a player can only delete notes they authored with the Delete key (core's `canUserModify(user, "delete")` check), while the right-click Delete works on any note (`collaborativeDelete`).
+- Override `_onDeleteKey` on `BoardLayer`: every controlled, unlocked note that isn't being dragged goes through `collaborativeDelete`, so the key matches the menu. Keep core's paused-game warning.
 - `preDeleteDrawing` guard (`main.js:689-701`) stays: "Clear all drawings" still sees notes, because it works on the whole collection.
 
-**Undo (Ctrl+Z)**
+**Undo (Ctrl+Z)** (decided: best effort; no Ctrl+Z for notes is acceptable)
 - History for any Drawing change is filed on `canvas.drawings`, never on our layer. So on the board layer, Ctrl+Z would say "nothing to undo", and Ctrl+Z on the Drawings layer could undo a note change. (The second part is also true today.)
-- Fix: our drawings-layer subclass (step 2) overrides `storeHistory(type, data, options)` and forwards events about notes to `canvas.investigation`. Update and delete events carry full document data, so notes can be recognised by their flags. Create events carry only ids (`scene.mjs:1548-1551`), and the document isn't in the collection yet at that moment: **needs a spike**.
-- Fallback if the spike fails: no Ctrl+Z for notes in this release.
+- Try: our drawings-layer subclass (step 2) overrides `storeHistory(type, data, options)` and forwards events about notes to `canvas.investigation`. Update and delete events carry full document data, so notes can be recognised by their flags. Create events carry only ids (`scene.mjs:1548-1551`), and the document isn't in the collection yet at that moment.
+- If that doesn't work cleanly in a short spike: drop note events from the Drawings history (so Ctrl+Z on drawings never touches notes) and ship without Ctrl+Z for notes.
 - **UNVERIFIED:** whether a player's update that we cancel in `preUpdateDrawing` (socket reroute) is recorded in history first.
 
 ### 7. Cleanup found while researching
@@ -134,7 +137,7 @@ Connection mode itself (`canvas.stage` listeners in `connection-manager.js`) doe
 
 - CLAUDE.md: new layer section; remove "IB mode", Drawings toolbar and `DRAWING_CREATE` text; update Known Limitations ("Notes can only be edited/moved in drawing mode").
 - README: new toolbar group, permissions no longer needed.
-- Version: 6.0.0 (changed UI, see Decisions).
+- Version: 6.0.0 in `module.json`.
 - Release note for GMs: "Notes have their own toolbar. Players no longer need *Use Drawing Tools*. If you granted it only for this module, you can remove it in Configure Permissions."
 
 ---
@@ -149,29 +152,28 @@ There are no automated tests; everything below is by hand, GM and a Player (role
 4. Player creates each note type → GM's client creates it, edit dialog opens on the player's side. GM offline: creation fails cleanly (10 s timeout, nothing hangs).
 5. Select, box-select, move, rotate, scale (settings on/off), connect, re-wire, Escape, context menu, double-click preview, video, audio.
 6. Drawing tools can't select notes; board Select can't select drawings.
-7. Copy/paste notes (GM and player), Delete key, right-click Delete, "Clear all drawings" leaves notes.
-8. Ctrl+Z on the board layer and on the Drawings layer.
+7. Copy/paste notes (GM and player); Delete key deletes a note the player didn't author; right-click Delete; "Clear all drawings" leaves notes.
+8. Ctrl+Z on the board layer (if kept) and on the Drawings layer (must never touch notes).
 9. Drop actor/item/scene/page/Case Files row on the canvas; paste and drop images (player with and without `FILES_UPLOAD`).
 10. Hidden notes, attached pins, Case Files reveal/hide, revelation veil over notes **and** over ordinary drawings.
 11. Switching scenes and levels; `canvasReady` redraw; fonts.
 12. Setup warning on a fresh world: no longer asks for drawing tools.
-13. Another module that replaces the drawings layer or the Drawing document class (if one is used in your test world): notes still on the board layer.
 
 ## Open risks (honest list)
 
-- **Undo for created notes:** needs a spike (step 6). Might ship without Ctrl+Z for notes.
-- **Load order with other modules** that replace `CONFIG.Drawing.documentClass` or the drawings layer class (step 2).
+- **Undo:** may ship without Ctrl+Z for notes (accepted).
 - **v14 Placeables sidebar tab:** it lists the scene's Drawings, notes included, and acts through `canvas.getCollectionLayer("drawings")`. Selecting a note from that list while the Drawings layer is active will probably fail silently (`control()` needs the note's own layer active). **UNVERIFIED**; acceptable if so.
-- **Other modules that read `canvas.drawings.placeables`** expecting to find notes won't find them.
 - **GM online:** players without the permission need an online GM to create notes. GMs who want direct creation can still grant `DRAWING_CREATE`.
+- **Untested in Foundry:** every step is based on reading core source only.
 
-## Decisions for you
+## Decisions (made 2026-12-05)
 
-1. **Delete key for players:** keep it as now (only notes they authored), or route it through `collaborativeDelete` so it matches the right-click Delete (any note)?
-2. **Toolbar visibility:** visible to everyone (proposed), or a world setting?
-3. **Toolbar name and icon.**
-4. **Version:** 6.0.0?
-5. **Undo:** if the spike fails, ship without Ctrl+Z for notes, or hold the release?
+1. **Delete key:** deletes any selected note, for everyone, through `collaborativeDelete`.
+2. **Toolbar:** visible to everyone.
+3. **Name:** "Investigation Board". Icon: proposal `fa-solid fa-magnifying-glass`.
+4. **Version:** 6.0.0.
+5. **Undo:** best effort; ship without Ctrl+Z for notes if it doesn't work cleanly.
+6. **Compatibility:** none maintained for other modules or old setups.
 
 ---
 
