@@ -2979,6 +2979,9 @@ input.ib-case-group-name {
 .ib-clue i.ib-icon[data-icon="map"]::before                       { content: "\f279" !important; }
 .ib-clue i.ib-icon[data-icon="volume-high"]::before               { content: "\f028" !important; }
 .ib-clue i.ib-icon[data-icon="film"]::before                      { content: "\f008" !important; }
+.ib-clue i.ib-icon[data-icon="draw-polygon"]::before              { content: "\f5ee" !important; }
+.ib-clue i.ib-icon[data-icon="cloud"]::before                     { content: "\f0c2" !important; }
+.ib-clue i.ib-icon[data-icon="layer-group"]::before               { content: "\f5fd" !important; }
 
 /* Icon colours pinned on the icon itself, so a system rule on <a> colour can't wash them out */
 .ib-clue .ib-clue-link > i.ib-icon                  { color: var(--ib-clue-ink) !important; }
@@ -3001,3 +3004,256 @@ input.ib-case-group-name {
   text-indent: 0 !important;
 }
 .ib-clue .ib-clue-btn[hidden] { display: none !important; }
+
+/* ============================================ */
+/*  Case Files tabs (Clues · Maps)              */
+/* ============================================ */
+
+.ib-case-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 6px 8px 0;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.3);
+}
+.ib-case-tab {
+  flex: 1;
+  text-align: center;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  font-weight: 600;
+  opacity: 0.6;
+  cursor: pointer;
+}
+.ib-case-tab:hover { opacity: 0.9; text-shadow: none; }
+.ib-case-tab.active {
+  opacity: 1;
+  border-color: rgba(128, 128, 128, 0.3);
+  background: var(--ib-case-row);
+  color: var(--ib-case-accent);
+}
+.ib-case-toolbar .ib-case-icon-btn.active {
+  background: var(--ib-case-accent);
+  border-color: var(--ib-case-accent);
+  color: #fff;
+}
+.theme-dark .ib-case-toolbar .ib-case-icon-btn.active { color: #1b1b1b; }
+
+/* ============================================ */
+/*  Maps tab (revelation maps)                  */
+/* ============================================ */
+
+/* Sights: one compact block each — preview, name, key item, seer chips */
+.ib-map-sights { margin-bottom: 6px; }
+.ib-map-sights-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 2px 4px;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.3);
+}
+.ib-map-sights-title { flex: 1; font-weight: 700; font-size: 13px; cursor: pointer; }
+.ib-map-sights-title:hover { text-shadow: none; }
+.ib-map-sights-title > i { color: var(--ib-case-partial); margin-right: 2px; }
+.ib-map-sights-count { font-weight: 400; opacity: 0.6; }
+.ib-map-sights.collapsed .ib-case-chevron i { transform: rotate(-90deg); }
+.ib-map-sights.collapsed .ib-map-sights-list { display: none; }
+.ib-map-sights-list { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
+.ib-map-sights-empty a { text-decoration: underline; cursor: pointer; }
+.ib-sight-preview[draggable="true"] { cursor: grab; }
+.ib-sight {
+  padding: 4px 6px 6px;
+  border-radius: 4px;
+  background: var(--ib-case-row);
+  border-left: 3px solid var(--ib-case-partial);
+}
+.ib-sight-head { display: flex; align-items: center; gap: 6px; }
+.ib-sight:hover .ib-case-hover { visibility: visible; }
+.ib-sight-preview { opacity: 0.5; font-size: 14px; }
+.ib-sight-preview:hover { opacity: 1; text-shadow: none; }
+.ib-sight-preview.active { opacity: 1; color: var(--ib-case-partial); }
+.ib-case-files input.ib-sight-name { flex: 1; min-width: 0; font-size: 14px; }
+.ib-sight-item {
+  flex: 0 1 auto;
+  max-width: 45%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px dashed transparent;
+  border-radius: 12px;
+  background: rgba(128, 128, 128, 0.15);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ib-sight-item > span { overflow: hidden; text-overflow: ellipsis; }
+.ib-sight-item img { width: 18px; height: 18px; border: none; border-radius: 3px; object-fit: cover; }
+.ib-sight-item.is-empty { opacity: 0.6; border-color: rgba(128, 128, 128, 0.6); background: none; }
+.ib-sight-item.is-drop-target { border-color: var(--ib-case-drop); opacity: 1; }
+.ib-sight-item-clear { opacity: 0.5; font-size: 10px; }
+.ib-sight-item-clear:hover { opacity: 1; }
+
+.ib-sight-seers { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; padding-left: 22px; }
+.ib-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(128, 128, 128, 0.45);
+  font-size: 11px;
+  opacity: 0.55;
+  cursor: pointer;
+}
+.ib-chip:hover { opacity: 0.85; text-shadow: none; }
+.ib-chip.is-on {
+  opacity: 1;
+  border-color: var(--ib-chip-color, var(--ib-case-partial));
+  box-shadow: inset 3px 0 0 var(--ib-chip-color, var(--ib-case-partial));
+  font-weight: 600;
+}
+.ib-chip.is-item i { font-size: 9px; color: var(--ib-case-partial); }
+.ib-map-hint { font-size: 11px; opacity: 0.5; }
+
+/* Scene header and veil look panel */
+.ib-map-scene .ib-case-group-name { text-transform: none; }
+.ib-map-veil {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--ib-case-row);
+  font-size: 12px;
+}
+.ib-map-veil label {
+  display: grid;
+  grid-template-columns: 72px 1fr 28px;
+  align-items: center;
+  gap: 6px;
+}
+.ib-map-veil input[type="range"] { width: 100%; margin: 0; }
+.ib-map-veil output { text-align: right; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.ib-map-tint { display: flex; align-items: center; gap: 6px; }
+.ib-map-tint input[type="color"] { flex: 0 0 26px; width: 26px; height: 20px; padding: 0; border: none; }
+.ib-map-presets { display: flex; gap: 6px; margin-bottom: 4px; }
+.ib-map-presets button { flex: 1; height: 22px; line-height: 20px; font-size: 12px; padding: 0 6px; }
+
+/* Region rows: the thumb is the illustration slot, edged in the region's colour */
+.ib-map-thumb {
+  cursor: pointer;
+  box-shadow: inset 0 0 0 2px var(--ib-region-color, #888);
+  color: var(--ib-region-color, inherit);
+}
+.ib-map-thumb img { box-shadow: 0 0 0 2px var(--ib-region-color, #888); }
+.ib-map-thumb.is-drop-target { outline: 2px dashed var(--ib-case-drop); outline-offset: 1px; }
+.ib-map-thumb .ib-case-kind { background: var(--ib-case-partial); color: #1b1b1b; }
+.ib-map-sight-select {
+  height: 20px;
+  margin: 2px 0 0 4px;
+  padding: 0 4px;
+  width: auto;
+  max-width: 100%;
+  font-size: 11px;
+  background: transparent;
+  border-color: rgba(128, 128, 128, 0.35);
+}
+.ib-case-drop-hint a { text-decoration: underline; cursor: pointer; }
+
+/* Alternate maps: one slot per sight under a Maps scene header */
+.ib-map-alts { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; }
+.ib-map-alt {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 8px 0 2px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: var(--ib-case-row);
+  border-left: 3px solid var(--ib-case-partial);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ib-map-alt > span { overflow: hidden; text-overflow: ellipsis; }
+.ib-map-alt img { width: 32px; height: 22px; border: none; border-radius: 2px; object-fit: cover; }
+.ib-map-alt > i { width: 32px; text-align: center; color: var(--ib-case-partial); }
+.ib-map-alt video { width: 32px; height: 22px; border-radius: 2px; object-fit: cover; }
+/* Used on the scene but no map chosen yet: red, so it stands out (its seers see the normal map). */
+.ib-map-alt.is-empty { border-style: dashed; border-color: #d9534f; border-left: 3px solid #d9534f; background: none; color: #d9534f; }
+.ib-map-alt.is-empty > i { color: #d9534f; }
+.ib-map-alt.is-drop-target { border-color: var(--ib-case-drop); opacity: 1; }
+.ib-map-alt-clear { visibility: hidden; opacity: 0.5; font-size: 10px; }
+.ib-map-alt:hover .ib-map-alt-clear { visibility: visible; }
+.ib-map-alt-clear:hover { opacity: 1; }
+.ib-map-presets button.active { background: var(--ib-case-accent); border-color: var(--ib-case-accent); color: #fff; }
+.theme-dark .ib-map-presets button.active { color: #1b1b1b; }
+
+/* Scene header "+": sits right after the scene name, tools stay on the right */
+.ib-map-scene span.ib-case-group-name { flex: 0 1 auto; }
+.ib-map-scene .ib-map-alt-add { margin-right: auto; opacity: 0.5; font-size: 11px; }
+.ib-map-scene .ib-map-alt-add:hover,
+.ib-map-scene .ib-map-alt-add.active { opacity: 1; }
+.ib-map-alt-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 4px 0; }
+.ib-map-alt-picker .ib-chip { opacity: 0.85; }
+.ib-map-alt-picker .ib-chip.is-new { border-style: dashed; }
+.ib-map-scene.collapsed .ib-map-alts,
+.ib-map-scene.collapsed .ib-map-alt-picker,
+.ib-map-scene.collapsed .ib-map-veil { display: none; }
+
+/* Alternate maps: shown to everyone, transitions */
+.ib-map-transition {
+  height: 20px;
+  width: auto;
+  max-width: 120px;
+  padding: 0 4px;
+  font-size: 11px;
+  background: transparent;
+  border-color: rgba(128, 128, 128, 0.35);
+}
+.ib-sight-seers .ib-map-transition { margin-left: auto; }
+.ib-map-alt-all { opacity: 0.45; font-size: 10px; }
+.ib-map-alt-all:hover { opacity: 1; text-shadow: none; }
+.ib-map-alt-all.active { opacity: 1; color: var(--ib-case-accent); }
+.ib-map-alt.is-everyone { border-color: var(--ib-case-accent); box-shadow: inset 0 0 0 1px var(--ib-case-accent); }
+.ib-map-scene-name[draggable="true"] { cursor: grab; }
+
+/* Journal map control: the "everyone sees" alternate-map button and its menu */
+.ib-clue-alt { color: var(--ib-clue-ink); }
+.ib-clue-alt.is-active { color: var(--ib-clue-partial); }
+.ib-clue .ib-clue-alt > i.ib-icon           { color: var(--ib-clue-ink) !important; }
+.ib-clue .ib-clue-alt.is-active > i.ib-icon { color: var(--ib-clue-partial) !important; }
+.ib-clue-photo .ib-clue-alt { top: -6px; right: -6px; }
+.ib-clue--map { --ib-clue-bg: rgba(178, 106, 0, 0.1); --ib-clue-edge: rgba(178, 106, 0, 0.5); }
+
+.ib-alt-menu {
+  position: fixed;
+  z-index: 10000;
+  min-width: 160px;
+  max-width: 260px;
+  padding: 4px;
+  border-radius: 6px;
+  background: #1d1b22;
+  color: #eee;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  font-size: 13px;
+}
+.ib-alt-menu-title { padding: 2px 6px 4px; font-size: 11px; opacity: 0.6; text-transform: uppercase; letter-spacing: 0.04em; }
+.ib-alt-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  color: inherit;
+  cursor: pointer;
+}
+.ib-alt-menu-item:hover { background: rgba(255, 255, 255, 0.1); text-shadow: none; }
+.ib-alt-menu-item img { width: 36px; height: 24px; border: none; border-radius: 2px; object-fit: cover; }
+.ib-alt-menu-item span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ib-alt-menu-item > i { visibility: hidden; color: #81c784; }
+.ib-alt-menu-item.is-current > i { visibility: visible; }

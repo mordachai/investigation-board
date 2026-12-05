@@ -1,10 +1,15 @@
 import { MODULE_ID } from "../config.js";
 import { getActiveTheme } from "./helpers.js";
-import { CASE_ENTRY_DRAG } from "../apps/case-files.js";
+import { CASE_ENTRY_DRAG, CaseFiles } from "../apps/case-files.js";
 import {
   KIND_ICONS, getEntry, findEntryBySource, addDocuments, discoveryOf, markerInfo,
   clueKey, resolveClue, cycleClue, panToEntry, openEntrySource, showClue, canShowKind,
 } from "./case-files.js";
+import { MAP_REGION_DRAG, MAP_SCENE_DRAG } from "../apps/case-maps.js";
+import {
+  revealOf, nextReveal, cycleReveal, panToRegion, regionImage, regionSight, getSight, isRevelationScene,
+  setReveal, sceneAlternates, everyoneOf, setEveryone, alternateOf,
+} from "./revelation.js";
 
 /**
  * Journal clue controls: the GM's case journal becomes a control sheet for Case Files.
@@ -16,6 +21,12 @@ import {
  * - Image pages: dropping a row (or an Actor/Item/Scene/page/sound from the sidebar) onto the
  *   image pins the same control there as a hotspot, stored in the page's
  *   `flags.investigation-board.hotspots` = [{id, type, key, label, x, y}] (x/y in 0–1).
+ *
+ * Revelation maps: `@Reveal[RegionUuid]{Label}` (drag a region row from the Case Files Maps tab;
+ * also as an image-page hotspot) veils/reveals that region of its map; the label pans to it.
+ * `@Map[SceneUuid]{Label}` (drag a scene's name from the Maps tab; also a hotspot) controls a
+ * whole map: reveal all / veil all, and a menu showing one of its alternate maps to every
+ * player (or the normal map). Its photo is the map everyone sees now.
  *
  * Photo form: `@Clue[key|photo]{Label}` (dropped with the "Drop Clues as Photos" setting, Alt+drop, or right-click → "Show as Photo") renders
  * the same control as a small polaroid in the board's photo-note frame, with the clue's
@@ -29,9 +40,9 @@ import {
  * the same controls, read-only. With less (Limited), labels are redacted and hotspots hidden.
  */
 
-const PATTERN = /@(Clue|Activate)\[([^\]]+)\](?:\{([^}]*)\})?/g;
-const TAG = { clue: "Clue", activate: "Activate" };
-const TYPE = { Clue: "clue", Activate: "activate" };
+const PATTERN = /@(Clue|Activate|Reveal|Map)\[([^\]]+)\](?:\{([^}]*)\})?/g;
+const TYPE = { Clue: "clue", Activate: "activate", Reveal: "reveal", Map: "map" };
+const HOTSPOT_TYPES = new Set(Object.values(TYPE));
 const HOTSPOTS = "hotspots";
 const SIDEBAR_DROPS = ["Actor", "Item", "Scene", "JournalEntryPage", "PlaylistSound"];
 
@@ -51,6 +62,17 @@ const LEVEL_TITLE = {
   hidden: "Not discovered",
   partial: "Partially discovered · name hidden",
   full: "Discovered by players",
+};
+
+// Reveal controls: a region's level, shown with the same three button states.
+const REVEAL_STATE = { hidden: "hidden", seers: "partial", all: "full" };
+const REVEAL_ICON = { hidden: "cloud", seers: "layer-group", all: "circle-check" };
+const REVEAL_TITLE = { hidden: "Veiled", seers: "Seers only", all: "Revealed" };
+const REVEAL_NEXT = { hidden: "veil", seers: "seers only", all: "reveal" };
+
+const regionOf = uuid => {
+  const doc = uuid?.includes(".") ? fromUuidSync(uuid, { strict: false }) : null;
+  return doc?.documentName === "Region" ? doc : null;
 };
 
 /** "gm" (full control), "full" (Observer+: read-only view) or "redacted". */
@@ -105,11 +127,13 @@ function buildControl({ type, key, label, page, hotspot = null, photo = false, a
     <a class="ib-clue-link"><span class="ib-clue-pic"><i class="ib-icon ib-clue-kind"></i><img alt="" draggable="false" hidden></span><span class="ib-clue-label"></span></a>
     <a class="ib-clue-btn ib-clue-reveal" role="button"><i class="ib-icon"></i></a>
     <a class="ib-clue-btn ib-clue-activate" role="button"><i class="ib-icon" data-icon="person-walking-arrow-right"></i></a>
-    <a class="ib-clue-btn ib-clue-show" role="button" hidden><i class="ib-icon" data-icon="eye"></i></a>` : `
+    <a class="ib-clue-btn ib-clue-show" role="button" hidden><i class="ib-icon" data-icon="eye"></i></a>
+    <a class="ib-clue-btn ib-clue-alt" role="button" hidden><i class="ib-icon" data-icon="layer-group"></i></a>` : `
     <a class="ib-clue-link"><i class="ib-icon ib-clue-kind"></i><span class="ib-clue-label"></span></a>
     <a class="ib-clue-btn ib-clue-reveal" role="button"><i class="ib-icon"></i></a>
     <a class="ib-clue-btn ib-clue-activate" role="button"><i class="ib-icon" data-icon="person-walking-arrow-right"></i></a>
-    <a class="ib-clue-btn ib-clue-show" role="button" hidden><i class="ib-icon" data-icon="eye"></i></a>`;
+    <a class="ib-clue-btn ib-clue-show" role="button" hidden><i class="ib-icon" data-icon="eye"></i></a>
+    <a class="ib-clue-btn ib-clue-alt" role="button" hidden><i class="ib-icon" data-icon="layer-group"></i></a>`;
   el.querySelector(".ib-clue-label").textContent = label || "Clue";
   if (photo) stylePhoto(el, key);
   updateControl(el);
@@ -121,7 +145,7 @@ function buildRedacted(label, photo = false) {
   const el = document.createElement("span");
   el.className = `ib-clue-redacted${photo ? " ib-clue-redacted--photo" : ""}`;
   el.textContent = photo ? "" : " ".repeat(Math.max(3, Math.min(40, (label ?? "").length)));
-  el.dataset.tooltip = "Redacted";
+  el.dataset.ibTip = "Redacted";
   return el;
 }
 
@@ -161,9 +185,104 @@ const sceneOf = uuid => {
   return doc?.documentName === "Scene" ? doc : null;
 };
 
+/** A reveal control: its region's level (veiled / seers only / revealed) and picture. */
+function updateRevealControl(el) {
+  const gm = isGM();
+  const region = regionOf(el.dataset.ibClue);
+  const label = el.querySelector(".ib-clue-label");
+  if (el.dataset.ibHotspot && region) label.textContent = region.name;
+  setIcon(el.querySelector(".ib-clue-kind"), "draw-polygon");
+  el.classList.toggle("is-missing", !region);
+  const level = region ? revealOf(region) : "hidden";
+
+  if (el.dataset.ibPhoto) {
+    // The photo shows the region's illustration, or the scene's map.
+    const img = el.querySelector(".ib-clue-pic img");
+    const scene = region?.parent;
+    const pic = region ? (regionImage(region) || scene.thumb || scene.background?.src) : null;
+    img.onerror = () => { img.hidden = true; };
+    if (pic && img.getAttribute("src") !== pic) img.src = pic;
+    img.hidden = !pic;
+  }
+
+  setLinkTip(el, gm ? "Find on map · double-click: Maps" : "Find on map");
+
+  const reveal = el.querySelector(".ib-clue-reveal");
+  const state = REVEAL_STATE[level];
+  reveal.hidden = false;
+  el.dataset.ibLevel = state;
+  reveal.className = `ib-clue-btn ib-clue-reveal is-${state}`;
+  setIcon(reveal.querySelector("i"), REVEAL_ICON[level]);
+  let tip = "Region deleted";
+  if (region) {
+    const sight = level === "seers" ? getSight(regionSight(region))?.name : null;
+    tip = `${REVEAL_TITLE[level]}${sight ? ` (${sight})` : ""}`;
+    if (!isRevelationScene(region.parent)) tip += " · not in Maps";
+    else if (gm) tip += ` · click: ${REVEAL_NEXT[nextReveal(region)]}`;
+  }
+  reveal.dataset.ibTip = tip;
+  el.querySelector(".ib-clue-show").hidden = true;
+  el.querySelector(".ib-clue-activate").hidden = true;
+}
+
+/** The label tooltip; photos lead with their name (the caption may be cut short). */
+function setLinkTip(el, tip) {
+  const link = el.querySelector(".ib-clue-link");
+  link.dataset.ibTip = el.dataset.ibPhoto
+    ? `<strong>${foundry.utils.escapeHTML(el.querySelector(".ib-clue-label").textContent)}</strong><br>${tip}`
+    : tip;
+}
+
+/** The scene's alternate maps that have an image there (the ones that can be shown to everyone). */
+const showableAlternates = scene => sceneAlternates(scene).filter(a => a.src);
+
+/** A map control: the scene's reveal count and the alternate map everyone sees. */
+function updateMapControl(el) {
+  const gm = isGM();
+  const scene = sceneOf(el.dataset.ibClue);
+  if (el.dataset.ibHotspot && scene) el.querySelector(".ib-clue-label").textContent = scene.name;
+  setIcon(el.querySelector(".ib-clue-kind"), "map");
+  el.classList.toggle("is-missing", !scene);
+  const inMaps = !!scene && isRevelationScene(scene);
+  const everyone = inMaps ? everyoneOf(scene) : null;
+
+  if (el.dataset.ibPhoto) {
+    const img = el.querySelector(".ib-clue-pic img");
+    const pic = scene ? ((everyone && alternateOf(scene, everyone)) || scene.thumb || scene.background?.src) : null;
+    img.onerror = () => { img.hidden = true; };
+    if (pic && img.getAttribute("src") !== pic) img.src = pic;
+    img.hidden = !pic;
+  }
+  setLinkTip(el, gm ? "View (only you) · double-click: Maps" : "Map");
+
+  // Reveal all / veil all
+  const reveal = el.querySelector(".ib-clue-reveal");
+  const regions = inMaps ? scene.regions.contents : [];
+  const shown = regions.filter(r => revealOf(r) !== "hidden").length;
+  const all = regions.length > 0 && regions.every(r => revealOf(r) === "all");
+  const state = all ? "full" : shown ? "partial" : "hidden";
+  reveal.hidden = !regions.length;
+  el.dataset.ibLevel = state;
+  reveal.className = `ib-clue-btn ib-clue-reveal is-${state}`;
+  setIcon(reveal.querySelector("i"), all ? "circle-check" : "cloud");
+  reveal.dataset.ibTip = `${shown}/${regions.length} revealed${gm ? ` · ${all ? "veil all" : "reveal all"}` : ""}`;
+
+  // Alternate map shown to everyone
+  const alt = el.querySelector(".ib-clue-alt");
+  alt.hidden = !(gm && inMaps && showableAlternates(scene).length);
+  alt.classList.toggle("is-active", !!everyone);
+  alt.dataset.ibTip = everyone ? `Everyone sees ${getSight(everyone)?.name ?? "?"}` : "Alternate map for everyone";
+  if (!inMaps && scene) reveal.dataset.ibTip = "Not in Maps";
+
+  el.querySelector(".ib-clue-show").hidden = true;
+  el.querySelector(".ib-clue-activate").hidden = true;
+}
+
 /** Sync a control's icons, state and tooltips with Case Files and the scene's active state. */
 function updateControl(el) {
   const { ibType: type, ibClue: key } = el.dataset;
+  if (type === "reveal") return updateRevealControl(el);
+  if (type === "map") return updateMapControl(el);
   const gm = isGM();
   const entry = type === "clue" ? resolveClue(key) : null;
   const doc = !entry && key.includes(".") ? fromUuidSync(key, { strict: false }) : null;
@@ -183,11 +302,9 @@ function updateControl(el) {
     img.hidden = !pic;
   }
 
-  const link = el.querySelector(".ib-clue-link");
-  link.dataset.tooltip = type === "activate"
-    ? (gm ? "Click: view this scene (only you)" : "Scene")
-    : (gm ? "Click: pan to its notes · Double-click: open" : "Click: pan to it · Double-click: open");
-  if (el.dataset.ibPhoto) link.dataset.tooltip = `<strong>${foundry.utils.escapeHTML(el.querySelector(".ib-clue-label").textContent)}</strong><br>${link.dataset.tooltip}`;
+  setLinkTip(el, type === "activate"
+    ? (gm ? "View (only you)" : "Scene")
+    : "Find notes · double-click: open");
 
   // Discovery button
   const reveal = el.querySelector(".ib-clue-reveal");
@@ -200,17 +317,16 @@ function updateControl(el) {
     let tip = entry ? LEVEL_TITLE[level] : "Not in Case Files yet";
     if (gm) {
       const next = entry ? markerInfo(entry).next : (kind === "actor" ? "partial" : "full");
-      tip += ` · click to ${{ hidden: "hide from players", partial: "partially discover", full: "reveal" }[next]}`;
+      tip += ` · click: ${{ hidden: "hide", partial: "partial", full: "reveal" }[next]}`;
     }
-    reveal.dataset.tooltip = tip;
+    reveal.dataset.ibTip = tip;
   }
 
   // Show to Players (GM): the clue's picture in Foundry's shared image popout
   const show = el.querySelector(".ib-clue-show");
   show.hidden = !(gm && type === "clue" && canShowKind(kind) && (entry || doc));
   if (!show.hidden) {
-    const hint = kind === "actor" ? "partially discovers it" : "discovers it";
-    show.dataset.tooltip = `Show to Players${discoveryOf(entry) === "hidden" ? ` · also ${hint}` : ""}`;
+    show.dataset.ibTip = "Show to players";
   }
 
   // Activate button: stand-alone control, or any scene clue
@@ -219,7 +335,7 @@ function updateControl(el) {
   act.hidden = !scene;
   if (scene) {
     act.classList.toggle("is-active", !!scene.active);
-    act.dataset.tooltip = scene.active ? "Active scene" : (gm ? "Activate scene · moves every player there" : "Scene");
+    act.dataset.ibTip = scene.active ? "Active scene" : (gm ? "Activate scene" : "Scene");
   }
 }
 
@@ -251,6 +367,16 @@ async function activate(el) {
 }
 
 async function onLinkClick(el) {
+  if (el.dataset.ibType === "map") {
+    if (isGM()) await sceneOf(el.dataset.ibClue)?.view();
+    return;
+  }
+  if (el.dataset.ibType === "reveal") {
+    const region = regionOf(el.dataset.ibClue);
+    if (region && await panToRegion(region)) return;
+    const label = el.querySelector(".ib-clue-label").textContent;
+    return ui.notifications.info(`Investigation Board: "${label}" ${!region ? "no longer exists" : isGM() ? "can't be shown" : "isn't revealed on this map"}.`);
+  }
   if (el.dataset.ibType === "activate") {
     if (isGM()) await sceneOf(el.dataset.ibClue)?.view();
     return;
@@ -261,6 +387,10 @@ async function onLinkClick(el) {
 }
 
 async function onLinkOpen(el) {
+  if (el.dataset.ibType === "reveal" || el.dataset.ibType === "map") {
+    if (isGM()) return CaseFiles.open({ tab: "maps" });
+    return onLinkClick(el);
+  }
   if (el.dataset.ibType === "activate") {
     if (isGM()) await sceneOf(el.dataset.ibClue)?.view();
     return;
@@ -275,12 +405,19 @@ async function onLinkOpen(el) {
 function bindControls(container, { signal } = {}) {
   container.addEventListener("click", event => {
     const el = event.target.closest?.(".ib-clue");
-    const part = event.target.closest?.(".ib-clue-reveal, .ib-clue-activate, .ib-clue-show, .ib-clue-link");
+    const part = event.target.closest?.(".ib-clue-reveal, .ib-clue-activate, .ib-clue-show, .ib-clue-alt, .ib-clue-link");
     if (!el || !part || !container.contains(el)) return;
     event.preventDefault();
     event.stopPropagation();
     if (el._ibDragged) { el._ibDragged = false; return; }
-    if (part.matches(".ib-clue-reveal")) return isGM() && cycleClue(el.dataset.ibClue);
+    if (part.matches(".ib-clue-alt")) return isGM() && openAltMenu(el, part);
+    if (part.matches(".ib-clue-reveal")) {
+      if (!isGM()) return;
+      if (el.dataset.ibType === "map") return toggleMapReveal(el);
+      if (el.dataset.ibType !== "reveal") return cycleClue(el.dataset.ibClue);
+      const region = regionOf(el.dataset.ibClue);
+      return region ? cycleReveal(region) : ui.notifications.warn("Investigation Board: that region no longer exists.");
+    }
     if (part.matches(".ib-clue-activate")) return activate(el);
     if (part.matches(".ib-clue-show")) return isGM() && showClue(el.dataset.ibClue);
     clearTimeout(el._ibClickTimer);
@@ -327,6 +464,65 @@ function bindControls(container, { signal } = {}) {
   ], { jQuery: false, fixed: true });
 }
 
+/** A map control's reveal button: reveal every region to everyone, or veil them all once they all are. */
+function toggleMapReveal(el) {
+  const scene = sceneOf(el.dataset.ibClue);
+  if (!scene?.regions.size) return;
+  const all = scene.regions.every(r => revealOf(r) === "all");
+  return setReveal(scene.regions.contents, all ? "hidden" : "all");
+}
+
+/**
+ * A map control's menu: the normal map or one of the scene's alternate maps, for every player.
+ * A small list under the button; closes on a choice, a click elsewhere or Escape.
+ */
+function openAltMenu(el, button) {
+  document.querySelector(".ib-alt-menu")?.remove();
+  const scene = sceneOf(el.dataset.ibClue);
+  if (!scene) return;
+  const current = everyoneOf(scene);
+  const choices = [{ id: null, name: "Normal map", src: scene.thumb || scene.background?.src }, ...showableAlternates(scene)
+    .map(({ sight, src }) => ({ id: sight.id, name: sight.name, src }))];
+
+  const menu = document.createElement("div");
+  menu.className = "ib-alt-menu";
+  const heading = document.createElement("div");
+  heading.className = "ib-alt-menu-title";
+  heading.textContent = "Everyone sees";
+  menu.append(heading);
+  for (const c of choices) {
+    const item = document.createElement("a");
+    item.className = `ib-alt-menu-item${c.id === current ? " is-current" : ""}`;
+    const img = document.createElement("img");
+    img.alt = "";
+    if (c.src) img.src = c.src;
+    else img.hidden = true;
+    const name = document.createElement("span");
+    name.textContent = c.name;
+    const check = document.createElement("i");
+    check.className = "fa-solid fa-check";
+    item.append(img, name, check);
+    item.addEventListener("click", event => {
+      event.preventDefault();
+      close();
+      setEveryone(scene, c.id);
+    });
+    menu.append(item);
+  }
+  document.body.append(menu);
+  const r = button.getBoundingClientRect();
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  menu.style.left = `${Math.max(4, Math.min(window.innerWidth - w - 4, r.left + r.width / 2 - w / 2))}px`;
+  menu.style.top = `${r.bottom + h + 6 < window.innerHeight ? r.bottom + 4 : Math.max(4, r.top - h - 4)}px`;
+
+  const ac = new AbortController();
+  function close() { ac.abort(); menu.remove(); }
+  setTimeout(() => {
+    document.addEventListener("pointerdown", ev => { if (!menu.contains(ev.target)) close(); }, { capture: true, signal: ac.signal });
+    document.addEventListener("keydown", ev => { if (ev.key === "Escape") close(); }, { capture: true, signal: ac.signal });
+  }, 0);
+}
+
 /**
  * Take a control off its page. A hotspot is deleted; a text control becomes a plain
  * `@UUID[key]{Label}` link (or plain text for a bare media file). When the same control
@@ -341,7 +537,7 @@ async function removeControl(el) {
   }
   await rewriteInText(el, page, (tag, key, label) => {
     const text = label || el.dataset.ibLabel || "";
-    return key.includes(".") ? `@UUID[${key}]{${safeLabel(text)}}` : text;
+    return tag !== "Reveal" && key.includes(".") ? `@UUID[${key}]{${safeLabel(text)}}` : text;
   });
 }
 
@@ -403,6 +599,12 @@ function onEditorDrop(view, event, slice, moved) {
   if (data?.type === CASE_ENTRY_DRAG) {
     const entry = getEntry(data.entryId);
     if (entry) markup = markupFor(entry, { shift: event.shiftKey, photo: dropAsPhoto(event) });
+  } else if (data?.type === MAP_REGION_DRAG && data.uuid) {
+    const region = regionOf(data.uuid);
+    if (region) markup = `@Reveal[${rawKey(region.uuid, dropAsPhoto(event))}]{${safeLabel(region.name)}}`;
+  } else if (data?.type === MAP_SCENE_DRAG && data.uuid) {
+    const scene = sceneOf(data.uuid);
+    if (scene) markup = `@Map[${rawKey(scene.uuid, dropAsPhoto(event))}]{${safeLabel(scene.name)}}`;
   } else if (data?.type === "Scene" && event.shiftKey && data.uuid) {
     markup = `@Activate[${rawKey(data.uuid, dropAsPhoto(event))}]{${safeLabel(fromUuidSync(data.uuid, { strict: false })?.name ?? "Scene")}}`;
   }
@@ -437,7 +639,7 @@ function decorateImagePage(page, root) {
   frame.append(img);
   img.draggable = false;
   for (const h of hotspots) {
-    const type = h.type === "activate" ? "activate" : "clue";
+    const type = HOTSPOT_TYPES.has(h.type) ? h.type : "clue";
     frame.append(buildControl({ type, key: h.key, label: h.label, page, hotspot: h, access }));
   }
   bindControls(frame);
@@ -475,6 +677,14 @@ function bindHotspotDrop(frame, img, page) {
       control = event.shiftKey && entry.kind === "scene" && entry.sourceUuid
         ? { type: "activate", key: entry.sourceUuid, label: entry.label }
         : { type: "clue", key: clueKey(entry), label: entry.label };
+    } else if (data?.type === MAP_REGION_DRAG) {
+      const region = regionOf(data.uuid);
+      if (!region) return;
+      control = { type: "reveal", key: region.uuid, label: region.name };
+    } else if (data?.type === MAP_SCENE_DRAG) {
+      const scene = sceneOf(data.uuid);
+      if (!scene) return;
+      control = { type: "map", key: scene.uuid, label: scene.name };
     } else if (data?.uuid && SIDEBAR_DROPS.includes(data.type)) {
       const doc = await fromUuid(data.uuid);
       if (!doc) return;
@@ -487,7 +697,7 @@ function bindHotspotDrop(frame, img, page) {
         control = { type: "clue", key: clueKey(entry), label: entry.label };
       }
     } else {
-      return ui.notifications.warn("Investigation Board: drop a Case Files row, or an Actor, Item, Scene, page or sound.");
+      return ui.notifications.warn("Investigation Board: drop a Case Files clue, a map or region, or an Actor, Item, Scene, page or sound.");
     }
 
     const list = [...(page.getFlag(MODULE_ID, HOTSPOTS) ?? []), { id: foundry.utils.randomID(), ...control, x, y }];
@@ -559,9 +769,14 @@ export function registerJournalClues() {
     catch (err) { console.error("Investigation Board: hotspot render failed", err); }
   });
 
-  // Live state: discovery changes (every client), scene activation, ownership changes.
-  const onSetting = setting => { if (setting.key === `${MODULE_ID}.caseFiles`) refreshSoon(); };
+  // Live state (every client): discovery and sights, scene activation and Maps membership,
+  // region reveal levels and names.
+  const watched = new Set([`${MODULE_ID}.caseFiles`, `${MODULE_ID}.sights`]);
+  const onSetting = setting => { if (watched.has(setting.key)) refreshSoon(); };
   Hooks.on("createSetting", onSetting);
   Hooks.on("updateSetting", onSetting);
-  Hooks.on("updateScene", (scene, changes) => { if ("active" in changes) refreshSoon(); });
+  Hooks.on("updateScene", (scene, changes) => {
+    if ("active" in changes || foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.revelation`)) refreshSoon();
+  });
+  for (const hook of ["createRegion", "updateRegion", "deleteRegion"]) Hooks.on(hook, () => refreshSoon());
 }

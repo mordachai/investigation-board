@@ -1,0 +1,445 @@
+import { MODULE_ID } from "../config.js";
+import { drawRevelation } from "../canvas/revelation-layer.js";
+import {
+  VEIL_PRESETS, revelationScenes, addMapScene, removeMapScene, veilOf, updateVeil,
+  sortedRegions, revealOf, nextReveal, regionSight, regionImage, setReveal, cycleReveal, resetMaps,
+  setRegionSight, setRegionImage, panToRegion, isRevelationScene, alternateOf, setAlternate,
+  sceneAlternates, attachAlternate, detachAlternate, everyoneOf, setEveryone,
+  transitionTypes, defaultTransition, getSights, createSight, updateSight, toggleSeer, removeSight, holdsSightItem, anySightItem,
+  getGMView, setGMView,
+} from "../utils/revelation.js";
+
+/**
+ * The Case Files "Maps" tab: revelation scenes, their regions and the world's alternate maps
+ * ("sights" in code). Context and handlers only — the window (apps/case-files.js) wires them in.
+ */
+
+/** Drag payload of a region row: into a journal page (reveal control) or onto an image page. */
+export const MAP_REGION_DRAG = "IBMapRegion";
+/** Drag payload of a Maps scene (its name): into a journal page, a map control. */
+export const MAP_SCENE_DRAG = "IBMapScene";
+/** Drag payload of an alternate map (from the Alternate Maps section onto a scene). */
+export const ALT_MAP_DRAG = "IBAltMap";
+/** Font Awesome icon of alternate maps and of the "seers only" state. */
+export const ALT_ICON = "fa-layer-group";
+
+const MARKERS = {
+  hidden: { icon: "fa-cloud", cls: "", title: "Veiled" },
+  seers: { icon: ALT_ICON, cls: " is-partial", title: "Seers only" },
+  all: { icon: "fa-circle-check", cls: " is-revealed", title: "Revealed" },
+};
+const NEXT_HINT = { hidden: "veil", seers: "seers only", all: "reveal" };
+
+const pct = v => Math.round((v ?? 0) * 100);
+const VIDEO_EXT = () => Object.keys(CONST.VIDEO_FILE_EXTENSIONS);
+const isVideo = src => !!src && VIDEO_EXT().some(ext => src.toLowerCase().split("?")[0].endsWith(`.${ext}`));
+const altSectionCollapsed = () => game.settings.get(MODULE_ID, "mapsAltCollapsed");
+
+/* -------------------------------------------- */
+/*  Context                                     */
+/* -------------------------------------------- */
+
+/**
+ * @param {{collapsed: Set<string>, veilOpen: Set<string>, altPicker: string|null}} state - window-local UI state
+ */
+export function prepareMapsContext({ collapsed, veilOpen, altPicker }) {
+  const sights = getSights();
+  const sightName = new Map(sights.map(s => [s.id, s.name]));
+  const players = game.users.filter(u => !u.isGM);
+  const view = getGMView();
+
+  const sightViews = sights.map(s => ({
+    ...s,
+    icon: ALT_ICON,
+    transitions: [{ id: "", label: "Default effect" }, ...transitionTypes()]
+      .map(t => ({ ...t, selected: (s.transition || "") === t.id })),
+    previewing: view.sight === s.id,
+    seers: players.map(u => {
+      const manual = s.users.includes(u.id);
+      const viaItem = holdsSightItem(u, s);
+      const tip = viaItem ? `Seer: carries ${s.item.name}` : manual ? "Seer" : "Not a seer";
+      return { id: u.id, name: u.name, color: u.color?.css ?? "#888", on: manual || viaItem, manual, viaItem, tip };
+    }),
+  }));
+
+  const scenes = revelationScenes().map(scene => {
+    const attached = sceneAlternates(scene);
+    const used = new Set(attached.map(a => a.sight.id));
+    const everyone = everyoneOf(scene);
+    const regions = sortedRegions(scene).map(r => {
+      const level = revealOf(r);
+      const sight = regionSight(r);
+      const m = MARKERS[level];
+      return {
+        id: r.id,
+        sceneId: scene.id,
+        name: r.name,
+        color: r.color?.css ?? "#888888",
+        image: regionImage(r),
+        sight,
+        sightName: sightName.get(sight) ?? null,
+        icon: ALT_ICON,
+        level,
+        marker: { ...m, hint: `${m.title} · click: ${NEXT_HINT[nextReveal(r)]}` },
+        // The scene's alternate maps (and the region's own, should it no longer be attached).
+        sightOptions: sights.filter(s => used.has(s.id) || s.id === sight)
+          .map(s => ({ id: s.id, name: s.name, selected: s.id === sight })),
+        search: r.name.toLowerCase(),
+      };
+    });
+    const revealedCount = regions.filter(r => r.level !== "hidden").length;
+    const v = veilOf(scene);
+    return {
+      id: scene.id,
+      name: scene.name,
+      current: scene === canvas.scene,
+      regions,
+      count: regions.length,
+      revealedCount,
+      alternates: attached.map(({ sight, src }) => ({
+        id: sight.id, name: sight.name, src, video: isVideo(src), icon: ALT_ICON, everyone: everyone === sight.id,
+      })),
+      picking: altPicker === scene.id,
+      pickable: sights.filter(s => !used.has(s.id)).map(s => ({ id: s.id, name: s.name })),
+      veilOff: v.off,
+      allRevealed: regions.length > 0 && regions.every(r => r.level === "all"),
+      collapsed: collapsed.has(scene.id),
+      veilOpen: veilOpen.has(scene.id),
+      veil: {
+        blur: v.blur, feather: v.feather, tint: v.tint,
+        desaturate: pct(v.desaturate), darken: pct(v.darken), tintAmount: pct(v.tintAmount),
+      },
+      search: scene.name.toLowerCase(),
+    };
+  });
+
+  return {
+    sights: sightViews,
+    hasSights: sights.length > 0,
+    sightCount: sights.length,
+    altCollapsed: altSectionCollapsed(),
+    altIcon: ALT_ICON,
+    transitions: transitionTypes().map(t => ({ ...t, selected: t.id === defaultTransition() })),
+    scenes,
+    asPlayer: view.asPlayer,
+    anyRevealed: scenes.some(s => s.revealedCount),
+    empty: scenes.length === 0,
+  };
+}
+
+/* -------------------------------------------- */
+/*  Lookups                                     */
+/* -------------------------------------------- */
+
+const sceneOf = target => game.scenes.get(target?.closest?.("[data-scene-id]")?.dataset.sceneId);
+const regionOf = target => {
+  const row = target?.closest?.("[data-region-id]");
+  return row ? game.scenes.get(row.dataset.sceneId)?.regions.get(row.dataset.regionId) ?? null : null;
+};
+const sightIdOf = target => target?.closest?.("[data-sight-id]")?.dataset.sightId;
+
+/** Show a just-made alternate map with its name ready to type (opens the section if folded). */
+async function focusNewAlternate(app, id) {
+  if (altSectionCollapsed()) await game.settings.set(MODULE_ID, "mapsAltCollapsed", false);
+  app._focusAfterRender({ key: `sname:${id}`, select: true });
+  app.render();
+}
+
+/** Re-draw this client's canvas for a GM-view change and re-render the window. */
+function applyView(app, patch) {
+  setGMView(patch);
+  drawRevelation();
+  app.render();
+}
+
+/* -------------------------------------------- */
+/*  Actions (bound to the CaseFiles window)     */
+/* -------------------------------------------- */
+
+export const MAPS_ACTIONS = {
+  /** "View as players": the full veil on this client, as an ordinary player sees it. */
+  toggleAsPlayer() { applyView(this, { asPlayer: !getGMView().asPlayer }); },
+
+  /** See (only you) what an alternate map's seers see. */
+  previewSight(event, target) {
+    const id = sightIdOf(target);
+    applyView(this, { sight: getGMView().sight === id ? null : id });
+  },
+
+  async addSight() {
+    const id = await createSight();
+    await focusNewAlternate(this, id);
+  },
+  async toggleAltSection(event, target) {
+    const collapsed = !altSectionCollapsed();
+    target.closest(".ib-map-sights")?.classList.toggle("collapsed", collapsed);
+    await game.settings.set(MODULE_ID, "mapsAltCollapsed", collapsed);
+  },
+  removeSight: (event, target) => removeSight(sightIdOf(target)),
+  clearSightItem: (event, target) => updateSight(sightIdOf(target), { item: null }),
+  toggleSeer: (event, target) => toggleSeer(sightIdOf(target), target.dataset.userId),
+
+  resetMaps: () => resetMaps(),
+  resetScene: (event, target) => resetMaps(sceneOf(target)),
+  removeScene: (event, target) => removeMapScene(sceneOf(target)),
+
+  toggleSceneCollapse(event, target) {
+    const id = sceneOf(target)?.id;
+    if (!id) return;
+    this._mapsState.collapsed.has(id) ? this._mapsState.collapsed.delete(id) : this._mapsState.collapsed.add(id);
+    target.closest(".ib-case-group")?.classList.toggle("collapsed");
+  },
+  toggleVeilPanel(event, target) {
+    const id = sceneOf(target)?.id;
+    if (!id) return;
+    const open = this._mapsState.veilOpen;
+    open.has(id) ? open.delete(id) : open.add(id);
+    this.render();
+  },
+  veilPreset: (event, target) => updateVeil(sceneOf(target), VEIL_PRESETS[target.dataset.preset] ?? {}),
+
+  /** The scene's "+": choose an alternate map to use here (or make the first one straight away). */
+  async openAltPicker(event, target) {
+    const scene = sceneOf(target);
+    if (!scene) return;
+    if (!getSights().length) {
+      const id = await createSight();
+      if (!id) return;
+      await attachAlternate(scene, id);
+      return focusNewAlternate(this, id);
+    }
+    this._mapsState.altPicker = this._mapsState.altPicker === scene.id ? null : scene.id;
+    this.render();
+  },
+  async attachAlternate(event, target) {
+    this._mapsState.altPicker = null;
+    await attachAlternate(sceneOf(target), sightIdOf(target));
+    this.render();
+  },
+  /** The picker's "New": a new alternate map (listed in the Alternate Maps section) used on this scene. */
+  async newAlternateHere(event, target) {
+    const scene = sceneOf(target);
+    this._mapsState.altPicker = null;
+    const id = await createSight();
+    if (!id) return;
+    await attachAlternate(scene, id);
+    await focusNewAlternate(this, id);
+  },
+  detachAlternate: (event, target) => detachAlternate(sceneOf(target), sightIdOf(target)),
+  /** Show this alternate map to every player on the scene, or back to the normal map. */
+  toggleEveryone(event, target) {
+    const scene = sceneOf(target), id = sightIdOf(target);
+    if (scene && id) return setEveryone(scene, everyoneOf(scene) === id ? null : id);
+  },
+
+  /** An alternate map's image on this scene: pick an image or video with Foundry's FilePicker. */
+  pickAlternate(event, target) {
+    const scene = sceneOf(target), id = sightIdOf(target);
+    if (!scene || !id) return;
+    const FilePicker = foundry.applications.apps.FilePicker.implementation;
+    new FilePicker({
+      type: "imagevideo",
+      current: alternateOf(scene, id) ?? "",
+      callback: path => setAlternate(scene, id, path),
+    }).render({ force: true });
+  },
+
+  /** Reveal every region of the scene to everyone, or veil them all once they all are. */
+  toggleSceneReveal(event, target) {
+    const scene = sceneOf(target);
+    if (!scene?.regions.size) return;
+    const all = scene.regions.every(r => revealOf(r) === "all");
+    return setReveal(scene.regions.contents, all ? "hidden" : "all");
+  },
+
+  viewScene: (event, target) => sceneOf(target)?.view(),
+  async drawRegions(event, target) {
+    const scene = sceneOf(target);
+    if (!scene) return;
+    if (scene !== canvas.scene) await scene.view();
+    ui.controls?.activate({ control: "regions" });
+  },
+
+  cycleReveal: (event, target) => { const r = regionOf(target); if (r) return cycleReveal(r); },
+  panToRegion: (event, target) => panToRegion(regionOf(target)),
+  clearImage: (event, target) => setRegionImage(regionOf(target), null),
+
+  /** The illustration slot: pick an image or video with Foundry's FilePicker. */
+  pickImage(event, target) {
+    const region = regionOf(target);
+    if (!region) return;
+    const FilePicker = foundry.applications.apps.FilePicker.implementation;
+    new FilePicker({
+      type: "imagevideo",
+      current: regionImage(region) ?? "",
+      callback: path => setRegionImage(region, path),
+    }).render({ force: true });
+  },
+};
+
+/* -------------------------------------------- */
+/*  Fields                                      */
+/* -------------------------------------------- */
+
+const VEIL_FIELDS = {
+  "veil.blur": v => ({ blur: Number(v) }),
+  "veil.feather": v => ({ feather: Number(v) }),
+  "veil.desaturate": v => ({ desaturate: Number(v) / 100 }),
+  "veil.darken": v => ({ darken: Number(v) / 100 }),
+  "veil.tintAmount": v => ({ tintAmount: Number(v) / 100 }),
+  "veil.tint": v => ({ tint: v }),
+};
+
+/** A committed field in the Maps tab. @returns {boolean} whether it was one of ours */
+export function onMapsChange(target) {
+  switch (target.name) {
+    case "regionName": {
+      const r = regionOf(target);
+      const name = target.value.trim();
+      if (r && name && name !== r.name) r.update({ name });
+      return true;
+    }
+    case "regionSight":
+      setRegionSight(regionOf(target), target.value || null);
+      return true;
+    case "sightName":
+      updateSight(sightIdOf(target), { name: target.value });
+      return true;
+    case "sightTransition":
+      updateSight(sightIdOf(target), { transition: target.value || null });
+      return true;
+    case "defaultTransition":
+      game.settings.set(MODULE_ID, "mapsTransition", target.value);
+      return true;
+  }
+  const veil = VEIL_FIELDS[target.name];
+  if (!veil) return false;
+  updateVeil(sceneOf(target), veil(target.value));
+  return true;
+}
+
+/** Slider readouts follow the thumb while it's dragged (saved on release). */
+export function onMapsInput(target) {
+  if (!target.name?.startsWith("veil.") || target.type !== "range") return false;
+  const out = target.parentElement?.querySelector("output");
+  if (out) out.textContent = target.value;
+  return true;
+}
+
+/* -------------------------------------------- */
+/*  Drag & drop                                 */
+/* -------------------------------------------- */
+
+export function onMapsDragStart(event) {
+  const handle = event.target.closest?.(".ib-sight-preview");
+  const altId = sightIdOf(handle);
+  if (altId) {
+    event.dataTransfer.setData("text/plain", JSON.stringify({ type: ALT_MAP_DRAG, id: altId }));
+    event.dataTransfer.effectAllowed = "copy";
+    return true;
+  }
+  const name = event.target.closest?.(".ib-map-scene-name");
+  const scene = sceneOf(name);
+  if (scene) {
+    event.dataTransfer.setData("text/plain", JSON.stringify({ type: MAP_SCENE_DRAG, uuid: scene.uuid }));
+    event.dataTransfer.effectAllowed = "copy";
+    return true;
+  }
+  const thumb = event.target.closest?.(".ib-map-thumb");
+  const row = thumb?.closest("[data-region-id]");
+  const region = regionOf(row);
+  if (!region) return false;
+  event.dataTransfer.setData("text/plain", JSON.stringify({ type: MAP_REGION_DRAG, uuid: region.uuid }));
+  event.dataTransfer.effectAllowed = "copy";
+  return true;
+}
+
+export const mapsDropTarget = event => event.target.closest?.(".ib-sight-item, .ib-map-thumb, .ib-map-alt, .ib-map-scene, .ib-case-body");
+
+/**
+ * Image path a drop can give an illustration or alternate map, or null.
+ * @param {object} data
+ * @param {{scenes?: boolean}} [options] - scenes: a dropped Scene gives its map
+ */
+async function imageFromDrop(data, { scenes = false } = {}) {
+  if (data?.type === "Tile") return data.texture?.src ?? null;     // FilePicker / tile browser
+  if (data?.type === "IBCaseEntry") {
+    const { getEntry } = await import("../utils/case-files.js");
+    return getEntry(data.entryId)?.image ?? null;
+  }
+  if (!data?.uuid) return null;
+  const doc = await fromUuid(data.uuid);
+  if (doc?.documentName === "JournalEntryPage") return doc.type === "image" ? doc.src : null;
+  if (doc?.documentName === "Scene") return scenes ? doc.background?.src || null : null;
+  return doc?.img ?? null;
+}
+
+export async function onMapsDrop(event, data) {
+  const target = mapsDropTarget(event);
+  if (!target) return;
+
+  if (data?.type === ALT_MAP_DRAG) {
+    const scene = sceneOf(target);
+    if (!scene) return ui.notifications.warn("Investigation Board: drop an alternate map on a scene to use it there.");
+    return attachAlternate(scene, data.id);
+  }
+
+  if (target.matches(".ib-sight-item")) {
+    const item = data?.type === "Item" && data.uuid ? await fromUuid(data.uuid) : null;
+    if (!item) return ui.notifications.warn("Investigation Board: drop an Item here. Whoever's character carries one by that name is a seer.");
+    return updateSight(sightIdOf(target), { item });
+  }
+
+  if (target.matches(".ib-map-alt")) {
+    const src = await imageFromDrop(data, { scenes: true });
+    if (!src) return ui.notifications.warn("Investigation Board: drop an image or a Scene (its map is used) to set this alternate map's image.");
+    return setAlternate(sceneOf(target), sightIdOf(target), src);
+  }
+
+  if (target.matches(".ib-map-thumb")) {
+    const src = await imageFromDrop(data);
+    if (!src) return ui.notifications.warn("Investigation Board: drop an image (from the file browser, a Case Files clue or an image page).");
+    return setRegionImage(regionOf(target), src);
+  }
+
+  if (data?.type === MAP_REGION_DRAG || data?.type === MAP_SCENE_DRAG) return;
+  if (data?.type !== "Scene" || !data.uuid) {
+    return ui.notifications.warn("Investigation Board: drop a Scene here to reveal it region by region.");
+  }
+  const scene = await fromUuid(data.uuid);
+  if (scene) await addMapScene(scene);
+}
+
+/* -------------------------------------------- */
+/*  Live re-render                              */
+/* -------------------------------------------- */
+
+export function registerMapsHooks() {
+  const app = () => foundry.applications.instances.get("ib-case-files");
+  const rerender = foundry.utils.debounce(() => {
+    const a = app();
+    if (a?.rendered && a.tab === "maps") a.render();
+  }, 120);
+
+  const onScene = (scene, changes) => {
+    if (!changes || "name" in changes || foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.revelation`)) rerender();
+  };
+  Hooks.on("updateScene", onScene);
+  Hooks.on("deleteScene", () => rerender());
+  const onRegion = region => { if (isRevelationScene(region.parent)) rerender(); };
+  Hooks.on("createRegion", onRegion);
+  Hooks.on("updateRegion", onRegion);
+  Hooks.on("deleteRegion", onRegion);
+  const onSetting = setting => { if (setting.key === `${MODULE_ID}.sights`) rerender(); };
+  Hooks.on("createSetting", onSetting);
+  Hooks.on("updateSetting", onSetting);
+  Hooks.on("canvasReady", () => rerender());
+
+  // Seer chips show who carries a sight's item.
+  const onCarry = () => { if (anySightItem()) rerender(); };
+  Hooks.on("createItem", onCarry);
+  Hooks.on("deleteItem", onCarry);
+  Hooks.on("updateItem", (item, changes) => { if ("name" in changes) onCarry(); });
+  Hooks.on("updateActor", (actor, changes) => { if ("ownership" in changes) onCarry(); });
+  Hooks.on("updateUser", () => rerender());
+}

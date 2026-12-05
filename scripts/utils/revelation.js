@@ -1,0 +1,405 @@
+import { MODULE_ID } from "../config.js";
+
+/**
+ * Revelation maps — reveal a scene region by region instead of making players explore it.
+ *
+ * - A scene joins by being dropped on the Case Files "Maps" tab: `flags.investigation-board
+ *   .revelation = {enabled, sort, veil}`. Players then see a veil over everything except
+ *   the regions revealed to them (drawn client-side, see canvas/revelation-layer.js).
+ *   The veil can be switched off (`veil.off`) for a scene that only needs alternate maps.
+ * - Regions are ordinary Foundry Regions the GM draws. Their state lives in their flags:
+ *   `reveal` ("hidden" | "seers" | "all"), `sight` (a sight id or null: its seers may see
+ *   the region before everyone), `image` (an illustration drawn over the region, or null).
+ * - Alternate maps (world setting `sights`, so "sight" in code) are named vision layers. A
+ *   user is a seer of one when the GM switched them on, or when a character they own carries
+ *   its key item (matched by name, so any copy counts). A Maps scene attaches the alternate
+ *   maps it uses (`revelation.alternates[sightId] = src`, "" until an image is chosen): their
+ *   seers see that image instead of the scene's map, with the same tokens, tiles, lights and
+ *   veil as everyone else. Scenes that don't attach one look normal to everybody.
+ *   `revelation.everyone` (an attached alternate map's id, or null) shows that one to every
+ *   player at once. Switching maps plays a Foundry scene transition (the alternate map's own,
+ *   or the world default `mapsTransition`).
+ *
+ * Like Foundry's own fog, the veil hides the map on screen; the scene's image still reaches
+ * every client.
+ */
+
+export const REVEAL_LEVELS = ["hidden", "seers", "all"];
+export const DEFAULT_VEIL = Object.freeze({
+  off: false, blur: 10, desaturate: 0.8, darken: 0.65, tint: "#1d1a33", tintAmount: 0.3, feather: 30,
+});
+export const VEIL_PRESETS = Object.freeze({
+  faint: DEFAULT_VEIL,
+  black: { off: false, blur: 0, desaturate: 0, darken: 1, tint: "#000000", tintAmount: 0, feather: 12 },
+  none: { off: true },   // keeps the look for when the veil is switched back on
+});
+
+const SIGHTS = "sights";
+const isGM = () => game.user.isGM;
+const flagsOf = doc => doc?.flags?.[MODULE_ID] ?? {};
+
+/* -------------------------------------------- */
+/*  Scenes                                      */
+/* -------------------------------------------- */
+
+export const mapOf = scene => flagsOf(scene).revelation ?? null;
+export const isRevelationScene = scene => !!mapOf(scene)?.enabled;
+export const veilOf = scene => ({ ...DEFAULT_VEIL, ...(mapOf(scene)?.veil ?? {}) });
+/** Whether players see a veil on the scene (a Maps scene whose veil isn't switched off). */
+export const isVeiledScene = scene => isRevelationScene(scene) && !veilOf(scene).off;
+
+const altPath = id => `flags.${MODULE_ID}.revelation.alternates.${id}`;
+
+/** A sight's alternate map image on a scene (image or video path), or null (none, or not chosen yet). */
+export const alternateOf = (scene, sightId) => mapOf(scene)?.alternates?.[sightId] || null;
+
+/** Whether the scene uses this alternate map (attached, with or without its image). */
+export const hasAlternate = (scene, sightId) =>
+  !!getSight(sightId) && mapOf(scene)?.alternates?.[sightId] !== undefined;
+
+/** The alternate maps a scene uses, in their order: `[{sight, src}]` (src null = no image yet). */
+export function sceneAlternates(scene) {
+  return getSights().filter(s => hasAlternate(scene, s.id)).map(sight => ({ sight, src: alternateOf(scene, sight.id) }));
+}
+
+/** Attach an alternate map to a scene with this image (null/"" = attached, image not chosen yet). */
+export function setAlternate(scene, sightId, src) {
+  if (!isGM() || !scene || !getSight(sightId)) return;
+  return scene.update({ [altPath(sightId)]: src || "" });
+}
+
+/** Attach an alternate map to a scene (keeps its image if it already has one). */
+export function attachAlternate(scene, sightId) {
+  if (hasAlternate(scene, sightId)) return;
+  return setAlternate(scene, sightId, "");
+}
+
+/** Take an alternate map off a scene (its image too): its seers see the scene's own map there. */
+export function detachAlternate(scene, sightId) {
+  if (!isGM() || !scene || mapOf(scene)?.alternates?.[sightId] === undefined) return;
+  const update = { [altPath(sightId)]: foundry.data.operators.ForcedDeletion.create() };
+  if (mapOf(scene)?.everyone === sightId) update[`flags.${MODULE_ID}.revelation.everyone`] = null;
+  return scene.update(update);
+}
+
+/** The alternate map every player sees on this scene right now, or null (each sees their own). */
+export function everyoneOf(scene) {
+  const id = mapOf(scene)?.everyone;
+  return id && hasAlternate(scene, id) ? id : null;
+}
+
+/** Show one of the scene's alternate maps to every player (null: back to the normal map). */
+export function setEveryone(scene, sightId) {
+  if (!isGM() || !scene) return;
+  if (sightId && !hasAlternate(scene, sightId)) return;
+  if ((mapOf(scene)?.everyone ?? null) === (sightId || null)) return;
+  return scene.update({ [`flags.${MODULE_ID}.revelation.everyone`]: sightId || null });
+}
+
+/* -------------------------------------------- */
+/*  Transitions                                 */
+/* -------------------------------------------- */
+
+/** Foundry's scene transitions, plus "none" (an instant cut). */
+export function transitionTypes() {
+  const list = Object.values(CONFIG.Canvas?.sceneTransitions ?? {})
+    .map(t => ({ id: t.id, label: game.i18n.localize(t.label) }));
+  return [{ id: "none", label: "None" }, ...list];
+}
+
+export const defaultTransition = () => game.settings.get(MODULE_ID, "mapsTransition") || "fade";
+
+/**
+ * The transition played when switching to or from an alternate map: its own, else the
+ * world default. @returns {{type: string, duration: number}|null} null = instant
+ */
+export function transitionOf(sightId) {
+  const id = getSight(sightId)?.transition || defaultTransition();
+  const t = CONFIG.Canvas?.sceneTransitions?.[id];
+  return t ? { type: t.filterType ?? id, duration: t.defaultDuration ?? 1500 } : null;
+}
+
+/** Scenes in the Maps tab, in the GM's order. */
+export function revelationScenes() {
+  return game.scenes.filter(isRevelationScene)
+    .sort((a, b) => ((mapOf(a).sort ?? 0) - (mapOf(b).sort ?? 0)) || a.name.localeCompare(b.name));
+}
+
+export async function addMapScene(scene) {
+  if (!isGM() || scene?.documentName !== "Scene") return false;
+  if (isRevelationScene(scene)) {
+    ui.notifications.info(`Investigation Board: "${scene.name}" is already in Maps.`);
+    return false;
+  }
+  const sort = revelationScenes().reduce((m, s) => Math.max(m, mapOf(s).sort ?? 0), 0) + 10;
+  await scene.update({ [`flags.${MODULE_ID}.revelation`]: { enabled: true, sort, veil: veilOf(scene) } });
+  return true;
+}
+
+/** Take a scene out of Maps: no veil any more. Its regions keep their state for a re-add. */
+export function removeMapScene(scene) {
+  if (!isGM() || !scene) return;
+  return scene.update({ [`flags.${MODULE_ID}.revelation.enabled`]: false });
+}
+
+export function updateVeil(scene, patch) {
+  if (!isGM() || !scene) return;
+  return scene.update({ [`flags.${MODULE_ID}.revelation.veil`]: { ...veilOf(scene), ...patch } });
+}
+
+/* -------------------------------------------- */
+/*  Regions                                     */
+/* -------------------------------------------- */
+
+export const regionImage = region => flagsOf(region).image || null;
+
+/** The region's sight id (its seers may see it before everyone), if that sight still exists. */
+export function regionSight(region) {
+  const id = flagsOf(region).sight;
+  return id && getSight(id) ? id : null;
+}
+
+/** "hidden" | "seers" | "all". "Seers" without a (living) sight counts as hidden. */
+export function revealOf(region) {
+  const r = flagsOf(region).reveal;
+  if (r === "all") return "all";
+  if (r === "seers" && regionSight(region)) return "seers";
+  return "hidden";
+}
+
+/** Next step of the reveal toggle: hidden → seers → everyone with a sight, else hidden ↔ everyone. */
+export function nextReveal(region) {
+  const level = revealOf(region);
+  if (regionSight(region)) return { hidden: "seers", seers: "all", all: "hidden" }[level];
+  return level === "hidden" ? "all" : "hidden";
+}
+
+/**
+ * Pan to a region. The GM switches to its scene if needed; players only reach regions
+ * revealed to them on the scene they're viewing.
+ * @returns {Promise<boolean>} Whether it panned
+ */
+export async function panToRegion(region) {
+  const scene = region?.parent;
+  if (!scene) return false;
+  if (scene !== canvas.scene) {
+    if (!isGM()) return false;
+    await scene.view();
+  }
+  if (!isGM() && isVeiledScene(scene) && !isRevealedToViewer(region)) return false;
+  const b = region.bounds;
+  if (!b?.width) return false;
+  canvas.animatePan({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+  return true;
+}
+
+export function sortedRegions(scene) {
+  return [...(scene?.regions ?? [])].sort((a, b) =>
+    a.name.localeCompare(b.name, game.i18n.lang, { sensitivity: "base", numeric: true }));
+}
+
+/** Set the reveal level of regions (any scenes). "seers" on a region without a sight means everyone. */
+export async function setReveal(regions, level) {
+  if (!isGM() || !REVEAL_LEVELS.includes(level)) return;
+  const perScene = new Map();
+  for (const r of [].concat(regions).filter(Boolean)) {
+    const l = level === "seers" && !regionSight(r) ? "all" : level;
+    if (revealOf(r) === l) continue;
+    if (!perScene.has(r.parent)) perScene.set(r.parent, []);
+    perScene.get(r.parent).push({ _id: r.id, [`flags.${MODULE_ID}.reveal`]: l });
+  }
+  for (const [scene, updates] of perScene) await scene.updateEmbeddedDocuments("Region", updates);
+}
+
+export const cycleReveal = region => setReveal(region, nextReveal(region));
+
+/** Every region of the given scenes (default: all Maps scenes) back to veiled. */
+export function resetMaps(scenes = revelationScenes()) {
+  return setReveal([].concat(scenes).flatMap(s => s.regions.contents), "hidden");
+}
+
+export function setRegionSight(region, sightId) {
+  if (!isGM() || !region) return;
+  const update = { [`flags.${MODULE_ID}.sight`]: sightId || null };
+  // Revealed to "the seers" of no sight would silently become hidden: make it explicit.
+  if (!sightId && flagsOf(region).reveal === "seers") update[`flags.${MODULE_ID}.reveal`] = "hidden";
+  return region.update(update);
+}
+
+export function setRegionImage(region, src) {
+  if (!isGM() || !region) return;
+  return region.update({ [`flags.${MODULE_ID}.image`]: src || null });
+}
+
+/* -------------------------------------------- */
+/*  Sights                                      */
+/* -------------------------------------------- */
+
+const readSights = () => game.settings.get(MODULE_ID, SIGHTS) ?? {};
+
+export function getSights() {
+  return Object.values(readSights()).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+}
+export const getSight = id => readSights()[id] ?? null;
+
+let sightQueue = Promise.resolve();
+function mutateSights(fn) {
+  const run = sightQueue.then(async () => {
+    const data = foundry.utils.deepClone(readSights());
+    const result = await fn(data);
+    if (result === false) return undefined;
+    await game.settings.set(MODULE_ID, SIGHTS, data);
+    return result;
+  });
+  sightQueue = run.catch(() => {});
+  return run;
+}
+
+export function createSight(name = "New Alternate Map") {
+  if (!isGM()) return;
+  return mutateSights(data => {
+    const id = foundry.utils.randomID();
+    const sort = Object.values(data).reduce((m, s) => Math.max(m, s.sort ?? 0), 0) + 10;
+    data[id] = { id, name, item: null, users: [], sort };
+    return id;
+  });
+}
+
+export function updateSight(id, { name, item, users, transition } = {}) {
+  if (!isGM()) return;
+  return mutateSights(data => {
+    const s = data[id];
+    if (!s) return false;
+    if (name !== undefined) s.name = String(name).trim() || s.name;
+    if (item !== undefined) s.item = item ? { name: item.name, img: item.img ?? null } : null;
+    if (users !== undefined) s.users = [...new Set(users)];
+    if (transition !== undefined) s.transition = transition || null;   // null = the world default
+  });
+}
+
+export function toggleSeer(id, userId) {
+  const s = getSight(id);
+  if (!s) return;
+  const users = s.users.includes(userId) ? s.users.filter(u => u !== userId) : [...s.users, userId];
+  return updateSight(id, { users });
+}
+
+/** Delete a sight. Its regions and alternate maps are ignored from then on (their ids no longer resolve). */
+export function removeSight(id) {
+  if (!isGM()) return;
+  return mutateSights(data => {
+    if (!data[id]) return false;
+    delete data[id];
+  });
+}
+
+const norm = s => String(s ?? "").trim().toLowerCase();
+
+/** Whether a character the user owns carries an item with this sight's item name. */
+export function holdsSightItem(user, sight) {
+  const name = norm(sight?.item?.name);
+  if (!name || !user || user.isGM) return false;
+  return game.actors.some(a => a.hasPlayerOwner && a.testUserPermission(user, "OWNER")
+    && a.items.some(i => norm(i.name) === name));
+}
+
+/** Whether a user has a sight: switched on by the GM, or carrying its item. GMs preview instead. */
+export function userHasSight(user, sightId) {
+  const sight = getSight(sightId);
+  if (!sight || !user || user.isGM) return false;
+  return sight.users.includes(user.id) || holdsSightItem(user, sight);
+}
+
+/** The ids of every sight the user has. */
+export function sightsOf(user = game.user) {
+  return new Set(getSights().filter(s => userHasSight(user, s.id)).map(s => s.id));
+}
+
+/** Whether any sight is tied to an item (so item/ownership changes can change who sees what). */
+export const anySightItem = () => getSights().some(s => s.item?.name);
+
+/* -------------------------------------------- */
+/*  Viewer                                      */
+/* -------------------------------------------- */
+
+/**
+ * What this client sees. Players: their own sights. The GM sees the whole map under a light
+ * veil, unless "view as players" is on; previewing a sight shows what its seers see.
+ * Client-only, never stored.
+ */
+const gmView = { asPlayer: false, sight: null };
+let mySights = null;   // cached sightsOf(game.user), dropped by invalidateViewer()
+
+export const getGMView = () => ({ ...gmView });
+export function setGMView(patch) {
+  Object.assign(gmView, patch);
+  if (gmView.sight && !getSight(gmView.sight)) gmView.sight = null;
+  invalidateViewer();
+}
+
+export function viewerSights() {
+  if (isGM()) return new Set(gmView.sight && getSight(gmView.sight) ? [gmView.sight] : []);
+  return (mySights ??= sightsOf(game.user));
+}
+
+/** Whether this client sees the region uncovered. */
+export function isRevealedToViewer(region) {
+  const level = revealOf(region);
+  return level === "all" || (level === "seers" && viewerSights().has(regionSight(region)));
+}
+
+/** Whether this client sees the region's illustration: whoever sees the region, and the GM. */
+export function showsArt(region) {
+  if (!regionImage(region)) return false;
+  return isRevealedToViewer(region) || (isGM() && !gmView.asPlayer);
+}
+
+/**
+ * The alternate map this client sees on a scene: the GM's preview, else the one shown to
+ * everyone, else (players) their first, in order, that has an image here.
+ * @returns {{id: string, src: string}|null}
+ */
+export function viewerAlternate(scene) {
+  if (!isRevelationScene(scene)) return null;
+  const pick = id => { const src = id && alternateOf(scene, id); return src ? { id, src } : null; };
+  if (isGM() && gmView.sight) { const p = pick(gmView.sight); if (p) return p; }
+  const all = pick(everyoneOf(scene));
+  if (all || isGM()) return all;
+  const mine = viewerSights();
+  for (const s of getSights()) {
+    const p = mine.has(s.id) && pick(s.id);
+    if (p) return p;
+  }
+  return null;
+}
+
+/* -------------------------------------------- */
+/*  Veil test (placeable visibility)            */
+/* -------------------------------------------- */
+
+let revealedCache = null;   // {sceneId, regions} for this client
+
+export function invalidateViewer() {
+  mySights = null;
+  revealedCache = null;
+}
+
+function revealedRegions(scene) {
+  if (revealedCache?.sceneId !== scene.id) {
+    revealedCache = { sceneId: scene.id, regions: scene.regions.filter(isRevealedToViewer) };
+  }
+  return revealedCache.regions;
+}
+
+/**
+ * Whether a point of the viewed scene is under the veil for this (player) client. Always
+ * false for the GM, outside the scene rectangle, and on scenes that aren't in Maps.
+ * @param {{x: number, y: number}} point
+ */
+export function isVeiledAt(point) {
+  const scene = canvas?.scene;
+  if (isGM() || !scene || !isVeiledScene(scene)) return false;
+  const r = canvas.dimensions?.sceneRect;
+  if (r && !r.contains(point.x, point.y)) return false;
+  return !revealedRegions(scene).some(region => region.polygonTree.testPoint(point));
+}

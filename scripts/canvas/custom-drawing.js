@@ -5,7 +5,7 @@ import { truncateText, resolvePinImage, getAvailablePinFiles, pickPinFileForDraw
 import { NotePreviewer } from "../apps/note-previewer.js";
 import { getEntry } from "../utils/case-files.js";
 import { VideoPlayer } from "../apps/video-player.js";
-import { drawAllConnectionLines, beginConnectionFrom, resetPinConnectionState, updateIncomingConnections, isBoardHidden, isInheritedHidden } from "./connection-manager.js";
+import { drawAllConnectionLines, beginConnectionFrom, resetPinConnectionState, updateIncomingConnections, isBoardHidden, isInheritedHidden, isUnderVeil } from "./connection-manager.js";
 
 // v13 namespaced imports
 const Drawing = foundry.canvas.placeables.Drawing;
@@ -202,6 +202,8 @@ export class CustomDrawing extends Drawing {
     const visible = super.isVisible;
     if (!visible || game.user.isGM || this.isPreview || this.controlled) return visible;
     if (this.document.flags?.[MODULE_ID]?.type === "pin" && isInheritedHidden(this)) return false;
+    this._ibVeiled = isUnderVeil(this);    // any drawing under a revelation map's veil
+    if (this._ibVeiled) return false;
     return visible;
   }
 

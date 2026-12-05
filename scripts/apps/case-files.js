@@ -7,6 +7,9 @@ import {
   exportCaseFiles, importCaseFiles,
   createGroup, updateGroup, removeGroup,
 } from "../utils/case-files.js";
+import {
+  MAPS_ACTIONS, prepareMapsContext, onMapsChange, onMapsInput, onMapsDragStart, onMapsDrop, mapsDropTarget,
+} from "./case-maps.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const TextEditor = () => foundry.applications.ux.TextEditor.implementation;
@@ -32,10 +35,17 @@ const byLabel = (a, b) => (a.label ?? "").localeCompare(b.label ?? "", game.i18n
 const byKind = (a, b) => (KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind)) || byLabel(a, b);
 const SORTERS = { kind: byKind, alpha: byLabel };
 
+const TABS = [
+  { id: "clues", label: "Clues", icon: "fa-box-archive" },
+  { id: "maps", label: "Maps", icon: "fa-map" },
+];
+
 /**
- * Case Files — GM-only organizer. Drop documents in, sort them into groups, keep GM
- * comments, flip "revealed" to show/hide their notes on the board, and drag a row onto
- * the canvas to make a note.
+ * Case Files — GM-only organizer, in two tabs.
+ * Clues: drop documents in, sort them into groups, keep GM comments, flip "revealed" to
+ * show/hide their notes on the board, and drag a row onto the canvas to make a note.
+ * Maps: revelation maps — veil a scene and reveal it region by region, with alternate maps
+ * (see apps/case-maps.js).
  */
 export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
@@ -66,21 +76,31 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
       exportFiles: () => exportCaseFiles(),
       importFiles: CaseFiles.#onImport,
       setSort: CaseFiles.#onSetSort,
+      setTab: CaseFiles.#onSetTab,
+      ...MAPS_ACTIONS,
     },
   };
 
   static PARTS = {
     content: {
       template: "modules/investigation-board/templates/case-files.html",
+      templates: ["modules/investigation-board/templates/case-maps.html"],   // Maps tab partial
       scrollable: [".ib-case-body"],
     },
   };
 
-  /** Open (or focus) the singleton window. GM / Assistant GM only. */
-  static open() {
+  /**
+   * Open (or focus) the singleton window. GM / Assistant GM only.
+   * @param {{tab?: "clues"|"maps"}} [options] - the tab to show (default: the last one used)
+   */
+  static open({ tab } = {}) {
     if (!game.user.isGM) return;
+    if (tab && TABS.some(t => t.id === tab)) CaseFiles.#lastTab = tab;
     const existing = foundry.applications.instances.get(CaseFiles.DEFAULT_OPTIONS.id);
-    if (existing) return existing.render({ force: true });
+    if (existing) {
+      existing.#tab = CaseFiles.#lastTab;
+      return existing.render({ force: true });
+    }
     return new CaseFiles().render({ force: true });
   }
 
@@ -91,9 +111,27 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
   #filter = "";
   #focusAfterRender = null;
 
+  /** The open tab ("clues" | "maps"); the last one used is reopened. */
+  static #lastTab = "clues";
+  #tab = CaseFiles.#lastTab;
+  get tab() { return this.#tab; }
+
+  /** Maps tab UI state, local to this window: collapsed scenes, open veil panels. */
+  _mapsState = { collapsed: new Set(), veilOpen: new Set(), altPicker: null };
+
+  /** Focus a field (by data-focus-key) after the next render, and render. */
+  _focusAfterRender(focus) {
+    this.#focusAfterRender = focus;
+    this.render();
+  }
+
   /* -------------------------------------------- */
 
   async _prepareContext() {
+    const tabs = TABS.map(t => ({ ...t, active: t.id === this.#tab }));
+    if (this.#tab === "maps") {
+      return { tabs, mapsTab: true, maps: { ...prepareMapsContext(this._mapsState), filter: this.#filter } };
+    }
     const entries = getEntries();
     const notes = collectNotes(entries);
     const mode = CaseFiles.#sortMode();
@@ -135,6 +173,7 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
     sections.push(...groups);
 
     return {
+      tabs,
       sections,
       sorts: SORT_MODES.map(m => ({ ...m, active: m.id === mode })),
       empty: entries.length === 0 && groups.length === 0,
@@ -197,6 +236,7 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
 
   #onInput(event) {
     const t = event.target;
+    if (this.#tab === "maps" && onMapsInput(t)) return;
     if (t.matches(".ib-case-filter")) {
       this.#filter = t.value;
       this.#applyFilter();
@@ -228,6 +268,7 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async #onChange(event) {
     const t = event.target;
+    if (this.#tab === "maps" && onMapsChange(t)) return;
     const entryId = t.closest("[data-entry-id]")?.dataset.entryId;
     const groupId = t.closest("[data-group-id]")?.dataset.groupId;
     switch (t.name) {
@@ -252,7 +293,7 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
       row.hidden = !!q && !row.dataset.search.includes(q);
     }
     for (const sec of this.element.querySelectorAll(".ib-case-group")) {
-      const name = sec.querySelector(".ib-case-group-name")?.value ?? "";
+      const name = sec.querySelector(".ib-case-group-name")?.value ?? sec.dataset.search ?? "";
       const anyRow = sec.querySelector(".ib-case-entry:not([hidden])");
       sec.classList.toggle("is-filtered-out", !!q && !anyRow && !name.toLowerCase().includes(q));
     }
@@ -269,6 +310,7 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
   /* -------------------------------------------- */
 
   #onDragStart(event) {
+    if (this.#tab === "maps") return void onMapsDragStart(event);
     const handle = event.target.closest?.(".ib-case-thumb");
     const entryId = handle?.closest("[data-entry-id]")?.dataset.entryId;
     if (!entryId) return;
@@ -277,6 +319,7 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   #dropTarget(event) {
+    if (this.#tab === "maps") return mapsDropTarget(event);
     return event.target.closest?.(".ib-case-entry, .ib-case-group, .ib-case-body");
   }
 
@@ -300,6 +343,7 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
     event.preventDefault();
     event.stopPropagation();
 
+    if (this.#tab === "maps") return onMapsDrop(event, TextEditor().getDragEventData(event));
     const groupId = target.closest("[data-group-id]")?.dataset.groupId || null;
     const beforeId = target.matches(".ib-case-entry") ? target.dataset.entryId : null;
     const data = TextEditor().getDragEventData(event);
@@ -341,6 +385,13 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!sec) return;
     this.#ungroupedCollapsed = !this.#ungroupedCollapsed;
     sec.classList.toggle("collapsed", this.#ungroupedCollapsed);
+  }
+
+  static #onSetTab(event, target) {
+    const tab = target.dataset.tab;
+    if (!TABS.some(t => t.id === tab) || tab === this.#tab) return;
+    this.#tab = CaseFiles.#lastTab = tab;
+    this.render();
   }
 
   static #onSetSort(event, target) {

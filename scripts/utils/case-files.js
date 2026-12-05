@@ -1093,7 +1093,7 @@ export function markerInfo(entry) {
   const level = discoveryOf(entry);
   const next = nextLevel(entry);
   const m = MARKERS[level];
-  return { level, next, ...m, hint: `${m.title} · click to ${NEXT_HINT[next]}` };
+  return { level, next, ...m, hint: `${m.title} · click: ${NEXT_HINT[next]}` };
 }
 
 /** Step an entry to its next discovery level (see `nextLevel`). */
@@ -1106,7 +1106,7 @@ function marker(entry) {
   const el = document.createElement("i");
   const { icon, cls, hint } = markerInfo(entry);
   el.className = `fa-solid ${icon} ib-case-marker${cls}`;
-  el.dataset.tooltip = hint;
+  el.dataset.ibTip = hint;
   el.setAttribute("aria-label", hint);
   return asToggle(el, () => cycleDiscovery(entry.id));
 }
@@ -1159,8 +1159,7 @@ function markJournalDirectory(app, html) {
     const all = c.revealed === c.count;
     const badge = document.createElement("span");
     badge.className = `ib-case-count${all ? " is-revealed" : c.revealed ? " is-partial" : ""}`;
-    badge.dataset.tooltip = `${c.count} of ${total} pages in Case Files · ${c.revealed} revealed`
-      + ` · click to ${all ? "hide them all" : "discover them all"}`;
+    badge.dataset.ibTip = `${c.revealed}/${c.count} revealed · ${all ? "hide all" : "discover all"}`;
     badge.innerHTML = `<i class="fa-solid ${all ? "fa-circle-check" : "fa-box-archive"}"></i> ${c.count}/${total}`;
     asToggle(badge, () => setDiscovery(c.ids, all ? "hidden" : "full"));
     li.querySelector(".entry-name, .entry-title, a")?.after(badge);

@@ -258,6 +258,32 @@ export const registerSettings = function() {
     onChange: () => refreshCaseUI()
   });
 
+  // Revelation maps: alternate maps (stored as "sights") = named map layers only their seers
+  // see ({[id]: {id, name, item: {name, img}|null, users: [userId], sort}}). See utils/revelation.js.
+  game.settings.register(MODULE_ID, "sights", {
+    scope: "world",
+    config: false,
+    type: Object,
+    default: {}
+  });
+
+  // Revelation maps: scene transition played when a player's map switches to/from an
+  // alternate map, unless the alternate map has its own (a CONFIG.Canvas.sceneTransitions id, or "none").
+  game.settings.register(MODULE_ID, "mapsTransition", {
+    scope: "world",
+    config: false,
+    type: String,
+    default: "fade"
+  });
+
+  // Maps tab: the Alternate Maps section folded away, per GM.
+  game.settings.register(MODULE_ID, "mapsAltCollapsed", {
+    scope: "client",
+    config: false,
+    type: Boolean,
+    default: false
+  });
+
   // Case Files row order inside each group, per GM: "manual" (GM order) | "kind" | "alpha".
   game.settings.register(MODULE_ID, "caseFilesView", {
     scope: "client",

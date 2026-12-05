@@ -1,0 +1,144 @@
+    <div class="ib-case-toolbar">
+        <input type="search" class="ib-case-filter" placeholder="Filter" value="{{filter}}" data-focus-key="filter" aria-label="Filter">
+        <button type="button" class="ib-case-icon-btn {{#if asPlayer}}active{{/if}}" data-action="toggleAsPlayer" data-ib-tip="View as players" aria-label="View as players" aria-pressed="{{#if asPlayer}}true{{else}}false{{/if}}">
+            <i class="fa-solid fa-users"></i>
+        </button>
+        <button type="button" class="ib-case-icon-btn" data-action="resetMaps" data-ib-tip="Veil every map" aria-label="Veil every map" {{#unless anyRevealed}}disabled{{/unless}}>
+            <i class="fa-solid fa-arrow-rotate-left"></i>
+        </button>
+    </div>
+
+    <div class="ib-case-body">
+        <section class="ib-map-sights {{#if altCollapsed}}collapsed{{/if}}" aria-label="Alternate maps">
+            <header class="ib-map-sights-header">
+                <a class="ib-case-chevron" data-action="toggleAltSection" aria-label="Collapse"><i class="fa-solid fa-chevron-down"></i></a>
+                <a class="ib-map-sights-title" data-action="toggleAltSection"><i class="fa-solid {{altIcon}}"></i> Alternate Maps{{#if sightCount}} <span class="ib-map-sights-count">{{sightCount}}</span>{{/if}}</a>
+                <select name="defaultTransition" class="ib-map-transition" data-ib-tip="Default transition" aria-label="Default transition">
+                    {{#each transitions}}<option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+                </select>
+                <a class="ib-case-tool" data-action="addSight" data-ib-tip="New alternate map" aria-label="New alternate map"><i class="fa-solid fa-plus"></i></a>
+            </header>
+            <div class="ib-map-sights-list">
+                {{#each sights}}
+                <div class="ib-sight" data-sight-id="{{this.id}}">
+                    <div class="ib-sight-head">
+                        <a class="ib-sight-preview {{#if this.previewing}}active{{/if}}" draggable="true" data-action="previewSight" data-ib-tip="Preview (only you) · drag onto a scene" aria-label="Preview"><i class="fa-solid {{this.icon}}"></i></a>
+                        <input type="text" class="ib-case-label ib-sight-name" name="sightName" value="{{this.name}}" data-focus-key="sname:{{this.id}}" aria-label="Alternate map name">
+                        <div class="ib-sight-item {{#unless this.item}}is-empty{{/unless}}" data-ib-tip="Key item · drop an Item">
+                            {{#if this.item}}
+                            {{#if this.item.img}}<img src="{{this.item.img}}" alt="">{{/if}}<span>{{this.item.name}}</span>
+                            <a class="ib-sight-item-clear" data-action="clearSightItem" data-ib-tip="Remove key item"><i class="fa-solid fa-xmark"></i></a>
+                            {{else}}
+                            <i class="fa-solid fa-key"></i><span>Key item</span>
+                            {{/if}}
+                        </div>
+                        <a class="ib-case-tool ib-case-hover" data-action="removeSight" data-ib-tip="Delete everywhere"><i class="fa-solid fa-trash"></i></a>
+                    </div>
+                    <div class="ib-sight-seers">
+                        {{#each this.seers}}
+                        <a class="ib-chip {{#if this.on}}is-on{{/if}} {{#if this.viaItem}}is-item{{/if}}" data-action="toggleSeer" data-user-id="{{this.id}}" data-ib-tip="{{this.tip}}" style="--ib-chip-color: {{this.color}}">{{#if this.viaItem}}<i class="fa-solid fa-key"></i>{{/if}}{{this.name}}</a>
+                        {{else}}
+                        <span class="ib-map-hint">No players yet</span>
+                        {{/each}}
+                        <select name="sightTransition" class="ib-map-transition" data-ib-tip="Transition" aria-label="Transition">
+                            {{#each this.transitions}}<option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+                        </select>
+                    </div>
+                </div>
+                {{else}}
+                <div class="ib-map-hint ib-map-sights-empty">Another map for some players · <a data-action="addSight">make one</a></div>
+                {{/each}}
+            </div>
+        </section>
+
+        {{#if empty}}
+        <div class="ib-case-empty">
+            <i class="fa-solid fa-map"></i>
+            <span>Drop a Scene here to reveal it region by region</span>
+        </div>
+        {{/if}}
+
+        {{#each scenes}}
+        <section class="ib-case-group ib-map-scene {{#if this.collapsed}}collapsed{{/if}}" data-scene-id="{{this.id}}" data-search="{{this.search}}">
+            <header class="ib-case-group-header">
+                <a class="ib-case-chevron" data-action="toggleSceneCollapse" aria-label="Collapse"><i class="fa-solid fa-chevron-down"></i></a>
+                <span class="ib-case-group-name ib-map-scene-name" draggable="true" data-ib-tip="Drag into a journal">{{this.name}}</span>
+                <a class="ib-case-tool ib-map-alt-add {{#if this.picking}}active{{/if}}" data-action="openAltPicker" data-ib-tip="Add alternate map" aria-label="Add alternate map"><i class="fa-solid fa-plus"></i></a>
+                {{#if this.count}}
+                <a class="ib-case-count ib-case-toggle{{#if this.allRevealed}} is-revealed{{else if this.revealedCount}} is-partial{{/if}}" data-action="toggleSceneReveal" data-ib-tip="{{#if this.allRevealed}}Veil all{{else}}Reveal all{{/if}}"><i class="fa-solid {{#if this.allRevealed}}fa-circle-check{{else}}fa-cloud{{/if}}"></i> {{this.revealedCount}}/{{this.count}}</a>
+                {{/if}}
+                {{#if this.revealedCount}}
+                <a class="ib-case-tool ib-case-hover" data-action="resetScene" data-ib-tip="Veil all"><i class="fa-solid fa-arrow-rotate-left"></i></a>
+                {{/if}}
+                <a class="ib-case-tool {{#if this.veilOpen}}active{{/if}}" data-action="toggleVeilPanel" data-ib-tip="{{#if this.veilOff}}Veil look (off){{else}}Veil look{{/if}}"><i class="fa-solid fa-sliders"></i></a>
+                <a class="ib-case-tool" data-action="drawRegions" data-ib-tip="Draw regions"><i class="fa-solid fa-draw-polygon"></i></a>
+                <a class="ib-case-tool {{#if this.current}}active{{/if}}" data-action="viewScene" data-ib-tip="{{#if this.current}}Viewing{{else}}View (only you){{/if}}"><i class="fa-solid fa-map"></i></a>
+                <a class="ib-case-tool ib-case-hover" data-action="removeScene" data-ib-tip="Remove from Maps"><i class="fa-solid fa-xmark"></i></a>
+            </header>
+
+            {{#if this.picking}}
+            <div class="ib-map-alt-picker">
+                <span class="ib-map-hint">Use here:</span>
+                {{#each this.pickable}}<a class="ib-chip" data-action="attachAlternate" data-sight-id="{{this.id}}">{{this.name}}</a>{{/each}}
+                <a class="ib-chip is-new" data-action="newAlternateHere"><i class="fa-solid fa-plus"></i> New</a>
+            </div>
+            {{/if}}
+
+            {{#if this.alternates.length}}
+            <div class="ib-map-alts">
+                {{#each this.alternates}}
+                <div class="ib-map-alt {{#unless this.src}}is-empty{{/unless}} {{#if this.everyone}}is-everyone{{/if}}" data-sight-id="{{this.id}}" data-action="pickAlternate" data-ib-tip="{{#if this.src}}Click or drop to change{{else}}No map yet · click or drop one{{/if}}">
+                    {{#if this.src}}<a class="ib-map-alt-all {{#if this.everyone}}active{{/if}}" data-action="toggleEveryone" data-ib-tip="{{#if this.everyone}}Shown to everyone{{else}}Show to everyone{{/if}}"><i class="fa-solid fa-users"></i></a>{{/if}}
+                    {{#if this.src}}{{#if this.video}}<video src="{{this.src}}" muted preload="metadata"></video>{{else}}<img src="{{this.src}}" alt="">{{/if}}{{else}}<i class="fa-solid {{this.icon}}"></i>{{/if}}
+                    <span>{{this.name}}</span>
+                    <a class="ib-map-alt-clear" data-action="detachAlternate" data-ib-tip="Remove from scene"><i class="fa-solid fa-xmark"></i></a>
+                </div>
+                {{/each}}
+            </div>
+            {{/if}}
+
+            {{#if this.veilOpen}}
+            <div class="ib-map-veil">
+                <div class="ib-map-presets">
+                    <button type="button" data-action="veilPreset" data-preset="faint">Faint</button>
+                    <button type="button" data-action="veilPreset" data-preset="black">Black</button>
+                    <button type="button" class="{{#if this.veilOff}}active{{/if}}" data-action="veilPreset" data-preset="none" data-ib-tip="No veil">None</button>
+                </div>
+                {{#unless this.veilOff}}
+                <label>Blur <input type="range" name="veil.blur" min="0" max="40" step="1" value="{{this.veil.blur}}"><output>{{this.veil.blur}}</output></label>
+                <label>Desaturate <input type="range" name="veil.desaturate" min="0" max="100" step="5" value="{{this.veil.desaturate}}"><output>{{this.veil.desaturate}}</output></label>
+                <label>Darken <input type="range" name="veil.darken" min="0" max="100" step="5" value="{{this.veil.darken}}"><output>{{this.veil.darken}}</output></label>
+                <label>Tint <span class="ib-map-tint"><input type="color" name="veil.tint" value="{{this.veil.tint}}"><input type="range" name="veil.tintAmount" min="0" max="100" step="5" value="{{this.veil.tintAmount}}"></span><output>{{this.veil.tintAmount}}</output></label>
+                <label>Soft edge <input type="range" name="veil.feather" min="0" max="120" step="5" value="{{this.veil.feather}}"><output>{{this.veil.feather}}</output></label>
+                {{/unless}}
+            </div>
+            {{/if}}
+
+            <ol class="ib-case-entries">
+                {{#each this.regions}}
+                <li class="ib-case-entry ib-map-region {{#if (eq this.level 'all')}}is-revealed{{/if}} {{#if (eq this.level 'seers')}}is-partial{{/if}}" data-region-id="{{this.id}}" data-scene-id="{{this.sceneId}}" data-search="{{this.search}}">
+                    <div class="ib-case-thumb ib-map-thumb" draggable="true" data-action="pickImage" style="--ib-region-color: {{this.color}}" data-ib-tip="Illustration · click or drop">
+                        {{#if this.image}}<img src="{{this.image}}" alt="" draggable="false" loading="lazy">{{else}}<i class="fa-solid fa-draw-polygon"></i>{{/if}}
+                        {{#if this.sight}}<span class="ib-case-kind" data-ib-tip="{{this.sightName}} sees it first"><i class="fa-solid {{this.icon}}"></i></span>{{/if}}
+                    </div>
+                    <div class="ib-case-main">
+                        <input type="text" class="ib-case-label" name="regionName" value="{{this.name}}" data-focus-key="rname:{{this.id}}" aria-label="Region name">
+                        {{#if this.sightOptions.length}}
+                        <select name="regionSight" class="ib-map-sight-select" data-ib-tip="Seen first by" aria-label="Seen first by">
+                            <option value="">Everyone</option>
+                            {{#each this.sightOptions}}<option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.name}}</option>{{/each}}
+                        </select>
+                        {{/if}}
+                    </div>
+                    <div class="ib-case-tools">
+                        {{#if this.image}}<a class="ib-case-tool ib-case-hover" data-action="clearImage" data-ib-tip="Remove illustration"><i class="fa-solid fa-image-slash"></i></a>{{/if}}
+                        <a class="ib-case-tool ib-case-hover" data-action="panToRegion" data-ib-tip="Find on map"><i class="fa-solid fa-crosshairs"></i></a>
+                    </div>
+                    <a class="ib-case-discovery{{this.marker.cls}}" data-action="cycleReveal" data-ib-tip="{{this.marker.hint}}" aria-label="{{this.marker.hint}}"><i class="fa-solid {{this.marker.icon}}"></i></a>
+                </li>
+                {{/each}}
+            </ol>
+            {{#unless this.count}}<div class="ib-case-drop-hint">No regions yet · <a data-action="drawRegions">draw some</a></div>{{/unless}}
+        </section>
+        {{/each}}
+    </div>

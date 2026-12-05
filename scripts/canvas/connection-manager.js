@@ -2,6 +2,7 @@ import { MODULE_ID, DEFAULT_CONNECTION_LINE_WIDTH, DEFAULT_CONNECTION_LINE_STYLE
 import { InvestigationBoardState } from "../state.js";
 import { collaborativeUpdate } from "../utils/socket-handler.js";
 import { getEffectiveScale } from "../utils/helpers.js";
+import { isVeiledAt } from "../utils/revelation.js";
 
 // Pin-click connection state variables
 export let pinConnectionFirstNote = null;
@@ -493,9 +494,20 @@ export function isInheritedHidden(drawing) {
   return !!id && inheritedHiddenIds().has(id);
 }
 
-/** Hidden on the board: own `hidden` flag, or an attached pin whose notes are all hidden. */
+/**
+ * Hidden on the board: own `hidden` flag, an attached pin whose notes are all hidden, or
+ * (players only) standing under a revelation map's veil.
+ */
 export function isBoardHidden(drawing) {
-  return !!drawing?.document?.hidden || isInheritedHidden(drawing);
+  return !!drawing?.document?.hidden || isInheritedHidden(drawing) || isUnderVeil(drawing);
+}
+
+/** A note whose centre is under the revelation veil for this (player) client. */
+export function isUnderVeil(drawing) {
+  const doc = drawing?.document;
+  if (!doc || game.user.isGM) return false;
+  const { width = 0, height = 0 } = doc.shape ?? {};
+  return isVeiledAt({ x: doc.x + width / 2, y: doc.y + height / 2 });
 }
 
 export function updatePins() {

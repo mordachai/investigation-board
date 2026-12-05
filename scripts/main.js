@@ -19,6 +19,9 @@ import { SetupWarningDialog } from "./apps/setup-warning.js";
 import { CaseFiles, CASE_ENTRY_DRAG } from "./apps/case-files.js";
 import { registerCaseHooks, reconcileCaseFiles, getEntry, findEntryBySource } from "./utils/case-files.js";
 import { registerJournalClues } from "./utils/journal-clues.js";
+import { registerRevelation } from "./canvas/revelation-layer.js";
+import { registerMapsHooks, MAP_REGION_DRAG, MAP_SCENE_DRAG, ALT_MAP_DRAG } from "./apps/case-maps.js";
+import { registerTips } from "./utils/tips.js";
 import { BatchEditDialog } from "./apps/batch-edit-dialog.js";
 import { registerApi } from "./api.js";
 import { getActorDisplayName, getDefaultInk } from "./utils/helpers.js";
@@ -304,6 +307,9 @@ Hooks.on("dropCanvasData", (canvas, data, event) => {
     return false;
   }
 
+  // A Maps region row is meant for journals (reveal control); on the canvas it does nothing.
+  if ([MAP_REGION_DRAG, MAP_SCENE_DRAG, ALT_MAP_DRAG].includes(data.type)) return false;
+
   const drawingsToolActive = ui.controls?.control?.name === "drawings";
   if (!InvestigationBoardState.isActive && !drawingsToolActive) return true;
   if (!data.uuid) return true;
@@ -367,6 +373,9 @@ Hooks.once("init", () => {
   registerSettings();
   registerCaseHooks();
   registerJournalClues();
+  registerTips();         // delayed, above-the-element tooltips (data-ib-tip)
+  registerRevelation();   // revelation maps: veil, illustrations, what players can see
+  registerMapsHooks();    // Case Files Maps tab live refresh
   registerApi(); // investigationBoard.* / game.modules.get("investigation-board").api
   CONFIG.Drawing.objectClass = CustomDrawing;
 

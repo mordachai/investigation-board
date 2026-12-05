@@ -1,23 +1,31 @@
 <div class="ib-case-files">
+    <nav class="ib-case-tabs" aria-label="Case Files">
+        {{#each tabs}}
+        <a class="ib-case-tab {{#if this.active}}active{{/if}}" data-action="setTab" data-tab="{{this.id}}" aria-pressed="{{#if this.active}}true{{else}}false{{/if}}"><i class="fa-solid {{this.icon}}"></i> {{this.label}}</a>
+        {{/each}}
+    </nav>
+{{#if mapsTab}}
+{{> "modules/investigation-board/templates/case-maps.html" maps}}
+{{else}}
     <div class="ib-case-toolbar">
         <input type="search" class="ib-case-filter" placeholder="Filter" value="{{filter}}" data-focus-key="filter" aria-label="Filter">
         <div class="ib-case-views" role="group" aria-label="Sort within groups">
             {{#each sorts}}
-            <button type="button" class="ib-case-icon-btn {{#if this.active}}active{{/if}}" data-action="setSort" data-mode="{{this.id}}" data-tooltip="{{this.tooltip}}" aria-label="{{this.tooltip}}" aria-pressed="{{#if this.active}}true{{else}}false{{/if}}">
+            <button type="button" class="ib-case-icon-btn {{#if this.active}}active{{/if}}" data-action="setSort" data-mode="{{this.id}}" data-ib-tip="{{this.tooltip}}" aria-label="{{this.tooltip}}" aria-pressed="{{#if this.active}}true{{else}}false{{/if}}">
                 <i class="fa-solid {{this.icon}}"></i>
             </button>
             {{/each}}
         </div>
-        <button type="button" class="ib-case-icon-btn" data-action="addGroup" data-tooltip="New group" aria-label="New group">
+        <button type="button" class="ib-case-icon-btn" data-action="addGroup" data-ib-tip="New group" aria-label="New group">
             <i class="fa-solid fa-folder-plus"></i>
         </button>
-        <button type="button" class="ib-case-icon-btn" data-action="exportFiles" data-tooltip="Export Case Files" aria-label="Export Case Files">
+        <button type="button" class="ib-case-icon-btn" data-action="exportFiles" data-ib-tip="Export" aria-label="Export Case Files">
             <i class="fa-solid fa-arrow-up-from-bracket"></i>
         </button>
-        <button type="button" class="ib-case-icon-btn" data-action="importFiles" data-tooltip="Import Case Files (merges, never overwrites)" aria-label="Import Case Files">
+        <button type="button" class="ib-case-icon-btn" data-action="importFiles" data-ib-tip="Import (merges)" aria-label="Import Case Files">
             <i class="fa-solid fa-arrow-down-from-bracket"></i>
         </button>
-        <button type="button" class="ib-case-icon-btn ib-case-reset-all" data-action="resetAll" data-tooltip="Reset all · hide every clue and its notes from players" aria-label="Reset all" {{#unless anyRevealed}}disabled{{/unless}}>
+        <button type="button" class="ib-case-icon-btn ib-case-reset-all" data-action="resetAll" data-ib-tip="Hide everything" aria-label="Reset all" {{#unless anyRevealed}}disabled{{/unless}}>
             <i class="fa-solid fa-arrow-rotate-left"></i>
         </button>
     </div>
@@ -40,14 +48,14 @@
                 <input type="text" class="ib-case-group-name" name="groupName" value="{{this.name}}" data-focus-key="gname:{{this.id}}" aria-label="Group name">
                 {{/if}}
                 {{#if this.count}}
-                <a class="ib-case-count ib-case-toggle{{#if this.allRevealed}} is-revealed{{else if this.revealedCount}} is-partial{{/if}}" data-action="toggleGroupDiscovery" data-tooltip="{{this.revealedCount}} of {{this.count}} revealed · click to {{#if this.allRevealed}}hide them all{{else}}reveal them all{{/if}}"><i class="fa-solid {{#if this.allRevealed}}fa-circle-check{{else}}fa-box-archive{{/if}}"></i> {{this.revealedCount}}/{{this.count}}</a>
+                <a class="ib-case-count ib-case-toggle{{#if this.allRevealed}} is-revealed{{else if this.revealedCount}} is-partial{{/if}}" data-action="toggleGroupDiscovery" data-ib-tip="{{#if this.allRevealed}}Hide all{{else}}Reveal all{{/if}}"><i class="fa-solid {{#if this.allRevealed}}fa-circle-check{{else}}fa-box-archive{{/if}}"></i> {{this.revealedCount}}/{{this.count}}</a>
                 {{/if}}
                 {{#if this.revealedCount}}
-                <a class="ib-case-tool ib-case-hover" data-action="resetGroup" data-tooltip="Reset group · hide all its clues and notes from players"><i class="fa-solid fa-arrow-rotate-left"></i></a>
+                <a class="ib-case-tool ib-case-hover" data-action="resetGroup" data-ib-tip="Hide group"><i class="fa-solid fa-arrow-rotate-left"></i></a>
                 {{/if}}
                 {{#unless this.ungrouped}}
-                <a class="ib-case-tool {{#if this.comment}}active{{/if}}" data-action="toggleComment" data-tooltip="GM comment"><i class="fa-solid fa-feather-pointed"></i></a>
-                <a class="ib-case-tool ib-case-hover" data-action="removeGroup" data-tooltip="Delete group (keeps its entries)"><i class="fa-solid fa-trash"></i></a>
+                <a class="ib-case-tool {{#if this.comment}}active{{/if}}" data-action="toggleComment" data-ib-tip="GM comment"><i class="fa-solid fa-feather-pointed"></i></a>
+                <a class="ib-case-tool ib-case-hover" data-action="removeGroup" data-ib-tip="Delete group"><i class="fa-solid fa-trash"></i></a>
                 {{/unless}}
             </header>
             {{#if this.showComment}}
@@ -57,7 +65,7 @@
             <ol class="ib-case-entries">
                 {{#each this.entries}}
                 <li class="ib-case-entry {{#if this.revealed}}is-revealed{{/if}} {{#if this.partial}}is-partial{{/if}} {{#if this.missing}}is-missing{{/if}}" data-entry-id="{{this.id}}" data-search="{{this.search}}">
-                    <div class="ib-case-thumb" draggable="true" data-tooltip="Drag onto the board or another group">
+                    <div class="ib-case-thumb" draggable="true" data-ib-tip="Drag to board or group">
                         {{#if this.image}}<img src="{{this.image}}" alt="" draggable="false" loading="lazy">{{else}}<i class="fa-solid {{this.icon}}"></i>{{/if}}
                         <span class="ib-case-kind"><i class="fa-solid {{this.icon}}"></i></span>
                     </div>
@@ -69,16 +77,16 @@
                         {{/if}}
                     </div>
                     <div class="ib-case-tools">
-                        <a class="ib-case-tool ib-case-hover" data-action="removeEntry" data-tooltip="Remove from Case Files"><i class="fa-solid fa-xmark"></i></a>
+                        <a class="ib-case-tool ib-case-hover" data-action="removeEntry" data-ib-tip="Remove from Case Files"><i class="fa-solid fa-xmark"></i></a>
                         {{#if this.noteCount}}
-                        <a class="ib-case-notes" data-action="panTo" data-tooltip="Notes on the board — click to find"><i class="fa-solid fa-thumbtack"></i>{{this.noteCount}}</a>
+                        <a class="ib-case-notes" data-action="panTo" data-ib-tip="Find notes"><i class="fa-solid fa-thumbtack"></i>{{this.noteCount}}</a>
                         {{/if}}
-                        <a class="ib-case-tool {{#if this.comment}}active{{else}}ib-case-hover{{/if}}" data-action="toggleComment" data-tooltip="GM comment"><i class="fa-solid fa-feather-pointed"></i></a>
-                        {{#if this.canShow}}<a class="ib-case-tool ib-case-hover" data-action="showToPlayers" data-tooltip="Show to Players{{#unless this.revealed}} · also discovers it{{/unless}}"><i class="fa-solid fa-eye"></i></a>{{/if}}
-                        <a class="ib-case-tool ib-case-hover" data-action="placeEntry" data-tooltip="Add to board"><i class="fa-solid fa-square-plus"></i></a>
-                        {{#unless this.missing}}<a class="ib-case-tool ib-case-hover" data-action="openSource" data-tooltip="Open source"><i class="fa-solid fa-up-right-from-square"></i></a>{{/unless}}
+                        <a class="ib-case-tool {{#if this.comment}}active{{else}}ib-case-hover{{/if}}" data-action="toggleComment" data-ib-tip="GM comment"><i class="fa-solid fa-feather-pointed"></i></a>
+                        {{#if this.canShow}}<a class="ib-case-tool ib-case-hover" data-action="showToPlayers" data-ib-tip="Show to players"><i class="fa-solid fa-eye"></i></a>{{/if}}
+                        <a class="ib-case-tool ib-case-hover" data-action="placeEntry" data-ib-tip="Add to board"><i class="fa-solid fa-square-plus"></i></a>
+                        {{#unless this.missing}}<a class="ib-case-tool ib-case-hover" data-action="openSource" data-ib-tip="Open source"><i class="fa-solid fa-up-right-from-square"></i></a>{{/unless}}
                     </div>
-                    <a class="ib-case-discovery{{this.marker.cls}}" data-action="cycleDiscovery" data-tooltip="{{this.marker.hint}}" aria-label="{{this.marker.hint}}"><i class="fa-solid {{this.marker.icon}}"></i></a>
+                    <a class="ib-case-discovery{{this.marker.cls}}" data-action="cycleDiscovery" data-ib-tip="{{this.marker.hint}}" aria-label="{{this.marker.hint}}"><i class="fa-solid {{this.marker.icon}}"></i></a>
                 </li>
                 {{/each}}
             </ol>
@@ -86,4 +94,5 @@
         </section>
         {{/each}}
     </div>
+{{/if}}
 </div>

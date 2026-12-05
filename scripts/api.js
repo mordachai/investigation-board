@@ -7,6 +7,15 @@ import {
   addDocuments, removeEntry, setDiscovery, discoverDocuments, hideDocuments,
   exportCaseFiles, importCaseFiles, showEntryToPlayers, resetDiscovery,
 } from "./utils/case-files.js";
+import {
+  REVEAL_LEVELS, VEIL_PRESETS, revelationScenes, isRevelationScene, addMapScene, removeMapScene, veilOf, updateVeil,
+  alternateOf, setAlternate, sceneAlternates, attachAlternate, detachAlternate, everyoneOf, setEveryone,
+  transitionTypes, defaultTransition,
+  sortedRegions, revealOf, regionSight, regionImage, setReveal, cycleReveal, resetMaps, panToRegion,
+  setRegionSight, setRegionImage, getSights, getSight, createSight, updateSight, removeSight,
+  userHasSight, holdsSightItem, getGMView, setGMView, isVeiledAt,
+} from "./utils/revelation.js";
+import { drawRevelation } from "./canvas/revelation-layer.js";
 
 /**
  * Public API — for macros and other modules.
@@ -161,12 +170,260 @@ const caseFiles = {
   import: data => importCaseFiles(typeof data === "string" ? data : JSON.stringify(data)),
 };
 
+/* -------------------------------------------- */
+/*  Revelation maps                             */
+/* -------------------------------------------- */
+
+const lower = s => String(s ?? "").trim().toLowerCase();
+
+/** Scene from a Scene, UUID, id or name; default the viewed scene. */
+function sceneOf(target) {
+  if (target === undefined || target === null) return canvas?.scene ?? null;
+  if (target?.documentName === "Scene") return target;
+  if (typeof target !== "string") return null;
+  if (target.includes(".")) return fromUuidSync(target, { strict: false });
+  return game.scenes.get(target) ?? game.scenes.find(s => lower(s.name) === lower(target)) ?? null;
+}
+
+/**
+ * Regions from targets: RegionDocuments, UUIDs, or region names (looked up on `scene`,
+ * default the viewed scene). Arrays OK.
+ */
+function regionsOf(targets, scene) {
+  return many(targets).flatMap(t => {
+    if (t?.documentName === "Region") return [t];
+    if (typeof t !== "string") return [];
+    if (t.includes(".")) {
+      const doc = fromUuidSync(t, { strict: false });
+      return doc?.documentName === "Region" ? [doc] : [];
+    }
+    const s = sceneOf(scene);
+    return s ? s.regions.filter(r => lower(r.name) === lower(t)) : [];
+  });
+}
+
+/** Alternate map ("sight" in code) from its object, id or name. */
+function sightOf(target) {
+  if (!target) return null;
+  if (typeof target === "object") return getSight(target.id);
+  return getSight(target) ?? getSights().find(s => lower(s.name) === lower(target)) ?? null;
+}
+
+const userOf = target => target?.documentName === "User" ? target
+  : game.users.get(target) ?? game.users.find(u => lower(u.name) === lower(target)) ?? null;
+
+const regionData = r => ({
+  id: r.id, uuid: r.uuid, name: r.name, scene: r.parent.id,
+  reveal: revealOf(r), alternate: regionSight(r), image: regionImage(r),
+});
+
+/** An image path, or a Scene whose map is used. */
+const srcOf = src => src?.documentName === "Scene" ? src.background?.src ?? null : src;
+
+/**
+ * Alternate maps: a different map that only its seers see, on the scenes that use it
+ * (everyone else, on the same scene, sees the normal map with the same tokens and lights).
+ * Given as object, id or name.
+ */
+const alternates = {
+  /** @returns {object[]} Copies of every alternate map. */
+  list: () => clone(getSights()),
+
+  /** @returns {object|null} A copy of one alternate map (by id or name). */
+  get: target => clone(sightOf(target)),
+
+  /**
+   * Create an alternate map. GM only.
+   * @param {string} name
+   * @param {{item?: Item|string, users?: Array<User|string>}} [options] - key item (Item or UUID), seers
+   * @returns {Promise<string|undefined>} the new alternate map's id
+   */
+  async create(name, { item, users } = {}) {
+    const id = await createSight(name);
+    if (id && (item || users)) await alternates.update(id, { item, users });
+    return id;
+  },
+
+  /**
+   * Change an alternate map. `transition`: a `maps.transitions()` id, "none", or null for the
+   * world default. `item`: an Item, its UUID, or null to clear (any item by that name
+   * counts). `users`: the seers the GM switched on (Users, ids or names; replaces the list).
+   */
+  async update(target, { name, item, users, transition } = {}) {
+    const sight = sightOf(target);
+    if (!sight) return;
+    const patch = { name, transition };
+    if (item !== undefined) patch.item = typeof item === "string" ? await fromUuid(item) : item;
+    if (users !== undefined) patch.users = many(users).map(u => userOf(u)?.id).filter(Boolean);
+    return updateSight(sight.id, patch);
+  },
+
+  remove: target => { const s = sightOf(target); if (s) return removeSight(s.id); },
+
+  /** Switch a player on (or off) as a seer, on top of key-item holders. */
+  async addSeer(target, user) {
+    const s = sightOf(target), u = userOf(user);
+    if (s && u && !s.users.includes(u.id)) return updateSight(s.id, { users: [...s.users, u.id] });
+  },
+  async removeSeer(target, user) {
+    const s = sightOf(target), u = userOf(user);
+    if (s && u) return updateSight(s.id, { users: s.users.filter(id => id !== u.id) });
+  },
+
+  /** @returns {string[]} ids of every seer now (switched on or carrying the key item). */
+  seers: target => {
+    const s = sightOf(target);
+    return s ? game.users.filter(u => userHasSight(u, s.id)).map(u => u.id) : [];
+  },
+
+  /** Whether a user is a seer of it (default: the current user). */
+  has: (target, user = game.user) => { const s = sightOf(target); return !!s && userHasSight(userOf(user), s.id); },
+
+  /** Whether a user's character carries its key item. */
+  carries: (target, user = game.user) => { const s = sightOf(target); return !!s && holdsSightItem(userOf(user), s); },
+
+  /** @returns {{id: string, name: string, src: string|null}[]} The alternate maps a scene uses (src null = no image yet). */
+  onScene: scene => sceneAlternates(sceneOf(scene)).map(({ sight, src }) => ({ id: sight.id, name: sight.name, src })),
+
+  /** @returns {string|null} Its image on a scene (null: not used there, or no image yet). */
+  image: (scene, target) => { const s = sightOf(target); return s ? alternateOf(sceneOf(scene), s.id) : null; },
+
+  /**
+   * Use it on a scene, optionally with its image there. GM only.
+   * @param {*} scene
+   * @param {*} target - id or name
+   * @param {string|Scene} [src] - image/video path, or a Scene whose map is used; omitted keeps the current one
+   */
+  attach(scene, target, src) {
+    const s = sightOf(target), sc = sceneOf(scene);
+    if (!s || !sc) return;
+    return src === undefined ? attachAlternate(sc, s.id) : setAlternate(sc, s.id, srcOf(src));
+  },
+
+  /** Set its image on a scene (uses it there if it wasn't). null = no image (its seers see the normal map). GM only. */
+  setImage: (scene, target, src) => alternates.attach(scene, target, src ?? null),
+
+  /** @returns {string|null} The id of the alternate map every player sees on a scene, or null. */
+  everyone: scene => everyoneOf(sceneOf(scene)),
+
+  /**
+   * Show one of a scene's alternate maps (with an image there) to every player, with its
+   * transition; null = back to the normal map (seers keep seeing their own). GM only.
+   */
+  showToEveryone: (scene, target) => setEveryone(sceneOf(scene), target ? sightOf(target)?.id ?? null : null),
+
+  /** Stop using it on a scene. GM only. */
+  detach: (scene, target) => { const s = sightOf(target); if (s) return detachAlternate(sceneOf(scene), s.id); },
+};
+
+const maps = {
+  /** Open Case Files on the Maps tab. GM only. */
+  open: () => CaseFiles.open({ tab: "maps" }),
+
+  /** @returns {object[]} Every Maps scene with its veil and regions. */
+  scenes: () => revelationScenes().map(s => ({
+    id: s.id, uuid: s.uuid, name: s.name, veil: veilOf(s), regions: sortedRegions(s).map(regionData),
+    alternates: alternates.onScene(s), everyone: everyoneOf(s),
+  })),
+
+  /** @returns {object[]} A scene's regions (default: the viewed scene). */
+  regions: scene => sortedRegions(sceneOf(scene)).map(regionData),
+
+  /** Whether a scene (default: viewed) is in Maps. */
+  isMap: scene => isRevelationScene(sceneOf(scene)),
+
+  /** Put a scene in Maps (it gets a veil). GM only. */
+  add: scene => addMapScene(sceneOf(scene)),
+
+  /** Take a scene out of Maps (no veil any more; region states are kept). GM only. */
+  remove: scene => removeMapScene(sceneOf(scene)),
+
+  /**
+   * Change a scene's veil. GM only.
+   * @param {*} scene
+   * @param {{off?: boolean, blur?: number, desaturate?: number, darken?: number, tint?: string, tintAmount?: number, feather?: number}|"faint"|"black"|"none"} look
+   *   amounts 0–1 (darken 1 = black), blur/feather in map pixels, or a preset name ("none" = no veil)
+   */
+  setVeil: (scene, look) => updateVeil(sceneOf(scene), typeof look === "string" ? VEIL_PRESETS[look] ?? {} : look),
+
+  /**
+   * @returns {"hidden"|"seers"|"all"|null} a region's level (UUID, Region, or name on `scene`)
+   */
+  status: (region, scene) => { const r = regionsOf(region, scene)[0]; return r ? revealOf(r) : null; },
+
+  /**
+   * Reveal regions. GM only.
+   * @param {*} regions - Regions, UUIDs or names (on `options.scene`, default the viewed scene)
+   * @param {"all"|"seers"|"hidden"} [level="all"] - "seers": only the seers of the region's alternate map
+   * @param {{scene?: *}} [options]
+   */
+  async reveal(regions, level = "all", { scene } = {}) {
+    if (!REVEAL_LEVELS.includes(level)) throw new Error(`Investigation Board: unknown reveal level "${level}"`);
+    return setReveal(regionsOf(regions, scene), level);
+  },
+
+  /** Veil regions again. GM only. */
+  veil: (regions, { scene } = {}) => setReveal(regionsOf(regions, scene), "hidden"),
+
+  /** Step a region to its next level, like its toggle. GM only. */
+  cycle: (region, { scene } = {}) => { const r = regionsOf(region, scene)[0]; if (r) return cycleReveal(r); },
+
+  /** Veil every region of the given scenes, or of every Maps scene when called with nothing. GM only. */
+  reset: scenes => resetMaps(scenes === undefined ? revelationScenes() : many(scenes).map(sceneOf).filter(Boolean)),
+
+  /** Set (or clear with null) a region's illustration (everyone who sees the region sees it). GM only. */
+  setIllustration: (region, src, { scene } = {}) => setRegionImage(regionsOf(region, scene)[0], src),
+
+  /** Let an alternate map's seers (id or name) see a region before everyone ("seers" level), or null for none. GM only. */
+  setSeersFirst: (region, alternate, { scene } = {}) =>
+    setRegionSight(regionsOf(region, scene)[0], alternate ? sightOf(alternate)?.id ?? null : null),
+
+  /** @returns {{id: string, label: string}[]} The transitions an alternate map can play ("none" = instant). */
+  transitions: () => transitionTypes(),
+
+  /** @returns {string} The world default transition id. */
+  defaultTransition: () => defaultTransition(),
+
+  /** Set the world default transition (an id from `transitions()`). GM only. */
+  setDefaultTransition(id) {
+    if (!game.user.isGM || !transitionTypes().some(t => t.id === id)) return;
+    return game.settings.set(MODULE_ID, "mapsTransition", id);
+  },
+
+  /** Pan to a region (the GM switches scene if needed). */
+  panTo: (region, { scene } = {}) => panToRegion(regionsOf(region, scene)[0]),
+
+  /** Whether a point of the viewed scene is under the veil for the current (player) user. */
+  isVeiled: point => isVeiledAt(point),
+
+  /** This GM client's view: `{asPlayer, alternate}` (alternate: the id previewed, or null). */
+  view: () => { const v = getGMView(); return { asPlayer: v.asPlayer, alternate: v.sight }; },
+
+  /**
+   * Change this GM client's view (only this screen). GM only.
+   * @param {{asPlayer?: boolean, alternate?: string|null}} patch - alternate: id or name to preview, null for none
+   */
+  setView({ asPlayer, alternate } = {}) {
+    if (!game.user.isGM) return;
+    const patch = {};
+    if (asPlayer !== undefined) patch.asPlayer = !!asPlayer;
+    if (alternate !== undefined) patch.sight = alternate ? sightOf(alternate)?.id ?? null : null;
+    setGMView(patch);
+    drawRevelation();
+    foundry.applications.instances.get("ib-case-files")?.render();
+  },
+
+  alternates: Object.freeze(alternates),
+};
+
 export const api = Object.freeze({
   open: Object.freeze({
     caseFiles: () => caseFiles.open(),
+    maps: () => maps.open(),
     batchEdit: () => new BatchEditDialog().render(true),
   }),
   caseFiles: Object.freeze(caseFiles),
+  maps: Object.freeze(maps),
 });
 
 /** Expose the API on the module and as the `investigationBoard` global. */
