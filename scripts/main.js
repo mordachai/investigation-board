@@ -1,5 +1,6 @@
 import { MODULE_ID, SOCKET_NAME, MODULE_FONTS } from "./config.js";
-import { InvestigationBoardState } from "./state.js";
+import { registerBoardLayer } from "./canvas/board-layer.js";
+import { isBoardActive, boardNotes, getBoardLayer } from "./canvas/board.js";
 import { registerSettings } from "./settings.js";
 import { CustomDrawing } from "./canvas/custom-drawing.js";
 import { CustomDrawingSheet } from "./apps/drawing-sheet.js";
@@ -15,18 +16,15 @@ import {
   cancelAnchorOrRewireDrag
 } from "./canvas/connection-manager.js";
 import { initSocket, socket, collaborativeUpdate } from "./utils/socket-handler.js";
-import { SetupWarningDialog } from "./apps/setup-warning.js";
-import { CaseFiles, CASE_ENTRY_DRAG } from "./apps/case-files.js";
+import { CASE_ENTRY_DRAG } from "./apps/case-files.js";
 import { registerCaseHooks, reconcileCaseFiles, getEntry, findEntryBySource } from "./utils/case-files.js";
 import { registerJournalClues } from "./utils/journal-clues.js";
 import { registerRevelation } from "./canvas/revelation-layer.js";
 import { registerMapsHooks, MAP_REGION_DRAG, MAP_SCENE_DRAG, ALT_MAP_DRAG } from "./apps/case-maps.js";
 import { registerTips } from "./utils/tips.js";
-import { BatchEditDialog } from "./apps/batch-edit-dialog.js";
 import { registerApi } from "./api.js";
 import { getActorDisplayName, getDefaultInk } from "./utils/helpers.js";
-import { 
-  createNote,
+import {
   createPhotoNoteFromActor,
   createPhotoNoteFromScene,
   createPhotoNoteFromItem,
@@ -44,76 +42,6 @@ import {
 const DocumentSheetConfig = foundry.applications.apps.DocumentSheetConfig;
 const DrawingDocument = foundry.documents.DrawingDocument;
 const FilePicker = foundry.applications.apps.FilePicker.implementation;
-
-/**
- * Helper function to refresh interactive properties of all drawings
- */
-function refreshDrawingsInteractivity() {
-  if (!canvas.drawings) return;
-
-  canvas.drawings.placeables.forEach(drawing => {
-    const isInvestigationNote = drawing.document.flags[MODULE_ID];
-    if (isInvestigationNote) {
-      // Ensure investigation notes are interactive and selectable.
-      // Use 'static' to ensure it receives events even if it's not "owned".
-      drawing.eventMode = 'static';
-      drawing.interactiveChildren = true;
-      drawing.cursor = 'grab';
-    }
-    // Non-IB drawings are left at their default Foundry state so they remain
-    // selectable in draw mode. Forcing them to 'none' breaks the ability to
-    // select or manipulate regular drawings while IB mode is active.
-  });
-}
-
-/**
- * Activates Investigation Board mode - filters interactions to only investigation board notes
- */
-function activateInvestigationBoardMode() {
-  if (InvestigationBoardState.isActive) return;
-  if (!canvas.drawings) {
-    console.error("Investigation Board: drawings layer not available");
-    return;
-  }
-
-  InvestigationBoardState.isActive = true;
-
-  // Filter visible placeables using helper function
-  refreshDrawingsInteractivity();
-
-  // Add CSS class for visual styling
-  document.body.classList.add("investigation-board-mode");
-}
-
-/**
- * Deactivates Investigation Board mode - restores normal drawing interactions
- */
-function deactivateInvestigationBoardMode() {
-  if (!InvestigationBoardState.isActive) return;
-
-  InvestigationBoardState.isActive = false;
-
-  // Clear pin connection state
-  resetPinConnectionState();
-
-  // Clear connection numbers
-  clearConnectionNumbers();
-
-  // Restore IB notes to default interactivity (non-IB drawings were never modified)
-  if (canvas.drawings) {
-    canvas.drawings.placeables.forEach(drawing => {
-      const isInvestigationNote = drawing.document.flags[MODULE_ID];
-      if (isInvestigationNote) {
-        drawing.eventMode = 'auto';
-        drawing.interactiveChildren = true;
-        drawing.cursor = null;
-      }
-    });
-  }
-
-  // Remove CSS class
-  document.body.classList.remove("investigation-board-mode");
-}
 
 /**
  * Robust helper to find a page and its journal from the context menu element
@@ -160,89 +88,6 @@ function _getPlaylistSoundFromLi(li) {
   
   return null;
 }
-
-Hooks.on("getSceneControlButtons", (controls) => {
-  // Add Investigation Board tools to the existing drawings control
-  if (controls.drawings && controls.drawings.tools) {
-    // Add a separator for visual grouping (optional)
-    // GM / Assistant GM organizer — see apps/case-files.js
-    controls.drawings.tools.caseFiles = {
-      name: "caseFiles",
-      title: "Case Files",
-      icon: "fa-solid fa-box-archive",
-      visible: game.user.isGM,
-      onChange: () => CaseFiles.open(),
-      button: true
-    };
-
-    controls.drawings.tools.createStickyNote = {
-      name: "createStickyNote",
-      title: "Create Sticky Note",
-      icon: "fas fa-sticky-note",
-      onChange: () => createNote("sticky"),
-      button: true
-    };
-
-    controls.drawings.tools.createPhotoNote = {
-      name: "createPhotoNote",
-      title: "Create Photo Note",
-      icon: "fa-solid fa-camera-polaroid",
-      onChange: () => createNote("photo"),
-      button: true
-    };
-
-    controls.drawings.tools.createIndexCard = {
-      name: "createIndexCard",
-      title: "Create Index Card",
-      icon: "fa-regular fa-subtitles",
-      onChange: () => createNote("index"),
-      button: true
-    };
-
-    controls.drawings.tools.createHandout = {
-      name: "createHandout",
-      title: "Create Handout Note",
-      icon: "fas fa-file-image",
-      onChange: () => createNote("handout"),
-      button: true
-    };
-
-    controls.drawings.tools.createMediaNote = {
-      name: "createMediaNote",
-      title: "Create Media Note",
-      icon: "fas fa-cassette-tape",
-      onChange: () => createNote("media"),
-      button: true
-    };
-
-    controls.drawings.tools.createPinOnly = {
-      name: "createPinOnly",
-      title: "Create Pin Only",
-      icon: "fas fa-thumbtack",
-      onChange: () => createNote("pin"),
-      button: true
-    };
-
-    controls.drawings.tools.batchEditNotes = {
-      name: "batchEditNotes",
-      title: "Batch Edit Notes",
-      icon: "fas fa-layer-group",
-      onChange: () => new BatchEditDialog().render(true),
-      button: true
-    };
-  }
-});
-
-// Hook to handle Investigation Board mode activation/deactivation
-Hooks.on("renderSceneControls", (controls, html) => {
-  const activeControl = controls.control?.name;
-
-  if (activeControl === "drawings") {
-    activateInvestigationBoardMode();
-  } else if (InvestigationBoardState.isActive) {
-    deactivateInvestigationBoardMode();
-  }
-});
 
 // Creates a note at the drop point from a dragged sidebar document. Alt+drop puts the
 // picture in the other frame: actors/items/scenes as handouts, image pages as photos.
@@ -310,17 +155,12 @@ Hooks.on("dropCanvasData", (canvas, data, event) => {
   // A Maps region row is meant for journals (reveal control); on the canvas it does nothing.
   if ([MAP_REGION_DRAG, MAP_SCENE_DRAG, ALT_MAP_DRAG].includes(data.type)) return false;
 
-  const drawingsToolActive = ui.controls?.control?.name === "drawings";
-  if (!InvestigationBoardState.isActive && !drawingsToolActive) return true;
+  if (!isBoardActive()) return true;
   if (!data.uuid) return true;
   console.debug("Investigation Board | drop", data.type, data.uuid);
 
-  // Find if we dropped on a drawing
-  const drawingsLayer = canvas.drawings;
-  const result = drawingsLayer.placeables.find(d => {
-    const isInvestigationNote = d.document.flags[MODULE_ID];
-    if (!isInvestigationNote) return false;
-
+  // Find if we dropped on a note
+  const result = boardNotes().find(d => {
     const b = d.bounds;
     return (data.x >= b.x) && (data.x <= b.x + b.width) && (data.y >= b.y) && (data.y <= b.y + b.height);
   });
@@ -357,12 +197,15 @@ Hooks.on("dropCanvasData", (canvas, data, event) => {
 });
 
 Hooks.once("init", () => {
-  // Core only lets users with TOKEN_CREATE drag Actors out of the sidebar. In Investigation
-  // Board mode, anyone who can create drawings may drag them to make a note.
+  // Notes get their own canvas layer and toolbar group (canvas/board-layer.js).
+  registerBoardLayer();
+
+  // Core only lets users with TOKEN_CREATE drag Actors out of the sidebar. While the
+  // Investigation Board is active, anyone may drag them to make a note.
   const ActorDir = foundry.applications.sidebar.tabs.ActorDirectory;
   const originalCanDragStart = ActorDir.prototype._canDragStart;
   ActorDir.prototype._canDragStart = function (selector) {
-    if (InvestigationBoardState.isActive && game.permissions.DRAWING_CREATE.includes(game.user.role)) return true;
+    if (isBoardActive()) return true;
     return originalCanDragStart.call(this, selector);
   };
 
@@ -435,23 +278,12 @@ Hooks.once("ready", async () => {
     }
   }
 
-  // Show setup warning to GM if enabled
   // Catch up on source edits made while no GM was online (Case Files entries stay hot).
   reconcileCaseFiles().catch(err => console.error("Investigation Board: case files reconcile failed", err));
 
-  // Only "Use Drawing Tools" is required; Browse/Upload are optional and don't trigger it.
-  if (game.user.isGM) {
-    // First run: auto-apply the recommended permissions and show the dialog once.
-    if (await SetupWarningDialog.firstRunSetup()) {
-      new SetupWarningDialog().render(true);
-    } else if (game.settings.get(MODULE_ID, "showSetupWarning") && SetupWarningDialog.needsAttention()) {
-      new SetupWarningDialog().render(true);
-    }
-  }
-
   // Paste Listener for Handout Notes
   document.addEventListener("paste", async (e) => {
-    if (!InvestigationBoardState.isActive) return;
+    if (!isBoardActive()) return;
 
     // Ignore if focus is on an input element
     if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.isContentEditable) {
@@ -489,9 +321,8 @@ Hooks.once("ready", async () => {
   // Handles file drops (WhatsApp, Google Images, desktop) and URL-only drops (Discord web).
   // Attached to document (like the paste listener) so it works regardless of canvas init timing.
   document.addEventListener("dragover", (e) => {
-    if (!InvestigationBoardState.isActive) return;
+    if (!isBoardActive()) return;
     if (e.target?.id !== "board") return; // only intercept drags over the game canvas
-    if (!game.permissions.DRAWING_CREATE.includes(game.user.role)) return;
 
     const hasImageFile = [...e.dataTransfer.items].some(i => i.kind === "file" && i.type.startsWith("image/"));
     const hasUriList = e.dataTransfer.types.includes("text/uri-list");
@@ -499,9 +330,8 @@ Hooks.once("ready", async () => {
   });
 
   document.addEventListener("drop", async (e) => {
-    if (!InvestigationBoardState.isActive) return;
+    if (!isBoardActive()) return;
     if (e.target?.id !== "board") return; // only intercept drags over the game canvas
-    if (!game.permissions.DRAWING_CREATE.includes(game.user.role)) return;
 
     // Convert screen coordinates to canvas world coordinates
     const boardEl = e.target;
@@ -614,7 +444,7 @@ Hooks.on("preCreateDrawing", (drawing, data, options, userId) => {
 });
 
 
-// Hook to ensure newly created notes are interactive in Investigation Board mode
+// Opens the edit dialog for whoever created the note
 Hooks.on("createDrawing", (drawing, options, userId) => {
   // Check if this is an investigation board note
   const noteData = drawing.flags[MODULE_ID];
@@ -627,7 +457,7 @@ Hooks.on("createDrawing", (drawing, options, userId) => {
   if (requesterId === game.user.id && !options.skipAutoOpen) {
     setTimeout(() => {
       // Calculate screen position to place dialog below the note
-      const drawingObject = canvas.drawings.get(drawing.id);
+      const drawingObject = getBoardLayer()?.get(drawing.id);
       if (drawingObject) {
         const bounds = drawingObject.getBounds();
         // bounds are in screen coordinates (pixels)
@@ -646,14 +476,8 @@ Hooks.on("createDrawing", (drawing, options, userId) => {
     }, 250);
   }
 
-  // If we're in Investigation Board mode, refresh interactivity after the drawing is rendered
-  if (InvestigationBoardState.isActive) {
-    // Wait for the drawing to be fully rendered on canvas
-    setTimeout(() => {
-      requestGlobalRedraw();
-      refreshDrawingsInteractivity();
-    }, 300);
-  }
+  // Pins and yarn once the new note is drawn
+  setTimeout(() => requestGlobalRedraw(), 300);
 });
 
 // Hook to intercept drawing updates and route through socket if user lacks permission
@@ -692,10 +516,11 @@ Hooks.on("preDeleteDrawing", (drawing, options, userId) => {
   if (!noteData?.type) return true;
 
   // Allow deletion if:
-  // 1. The special ibDelete option is present (from our custom menus)
-  // 2. The note is currently selected/controlled (from keyboard Delete key)
-  const placeable = drawing.object || canvas.drawings.get(drawing.id);
-  if (options.ibDelete || placeable?.controlled) return true;
+  // 1. The special ibDelete option is present (our menus, Delete key, undo)
+  // 2. The note is currently selected/controlled
+  // 3. Core moves it to another scene (GM cut & paste; `replacements` maps old ids)
+  const placeable = getBoardLayer()?.get(drawing.id);
+  if (options.ibDelete || options.replacements || placeable?.controlled) return true;
 
   return false;
 });
@@ -706,7 +531,7 @@ Hooks.on("updateDrawing", async (drawing, changes, options, userId) => {
   const noteData = drawing.flags[MODULE_ID];
   if (!noteData) return;
 
-  const placeable = canvas.drawings.get(drawing.id);
+  const placeable = getBoardLayer()?.get(drawing.id);
 
   const flagsChanged = changes.flags?.[MODULE_ID] !== undefined;
   const shapeChanged = changes.shape !== undefined;
@@ -761,7 +586,7 @@ Hooks.on("deleteDrawing", (drawing, options, userId) => {
   // Destroy the pin sprite immediately if the placeable is still accessible.
   // The sprite lives in pinsContainer outside the drawing's own PIXI hierarchy
   // and won't be cleaned up automatically when the placeable is destroyed.
-  const placeable = canvas.drawings.placeables.find(p => p.document.id === drawing.id);
+  const placeable = boardNotes().find(p => p.document.id === drawing.id);
   if (placeable?.pinSprite && !placeable.pinSprite.destroyed) {
     placeable.pinSprite.destroy();
     placeable.pinSprite = null;
@@ -878,7 +703,7 @@ Hooks.on("getJournalEntryPageContextOptions", (app, entryOptions) => {
 // Context menu hook for Playlist sounds
 Hooks.on("getPlaylistSoundContextOptions", (app, entryOptions) => {
   entryOptions.push({
-    label: "Create Media Note",
+    label: "Create Audio Note",
     icon: "fas fa-cassette-tape",
     onClick: async (event, li) => {
       const sound = _getPlaylistSoundFromLi(li);
@@ -979,13 +804,6 @@ Hooks.on("canvasReady", async () => {
   // (circuit-mode rewire) listener onto it each time.
   bindGlobalConnectionInteractions();
 
-  // Reapply Investigation Board mode if it was active before canvas recreation
-  if (InvestigationBoardState.isActive) {
-    // Force reset then reactivate to be safe
-    InvestigationBoardState.isActive = false;
-    activateInvestigationBoardMode();
-  }
-
   // Draw all connection lines and pins after a short delay to ensure all drawings are loaded
   setTimeout(() => {
     requestGlobalRedraw();
@@ -995,10 +813,7 @@ Hooks.on("canvasReady", async () => {
   // re-renders with the correct font. Guards against the race where canvasReady
   // fires while fonts are still downloading.
   document.fonts.ready.then(() => {
-    if (!canvas.drawings) return;
-    canvas.drawings.placeables.forEach(d => {
-      if (d.document.flags[MODULE_ID]?.type) d.refresh();
-    });
+    boardNotes().forEach(d => d.refresh());
   });
 });
 

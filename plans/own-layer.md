@@ -1,7 +1,7 @@
 # Plan: Investigation Board on its own canvas layer
 
 **Branch:** `own-layer` (from `main` at `e247efe`, revelation maps merged)
-**Status: PLAN, decisions made.** No code written yet.
+**Status: IMPLEMENTED on this branch, not yet run in Foundry.** See "Implementation notes" at the end for what differs from the steps below.
 **Release order:** first release `main` as it is now (revelation maps, 5.x), test it, ship it. This plan is **6.0.0**, the release after that.
 **Compatibility:** none maintained. 6.0.0 is for people who choose to update; no workarounds for other modules, load order or old setups. (Existing notes still load, because they are still Drawing documents, but that is a side effect, not a goal.)
 
@@ -180,3 +180,18 @@ There are no automated tests; everything below is by hand, GM and a Player (role
 ## Later, not in this branch: notes usable on the token layer
 
 Possible after this branch, behind a client toggle like core's "Toggle Map Notes" (`core/canvas/layers/notes.mjs`, which keeps `interactiveChildren` on while inactive). Would need: overriding `isInteractable` and `control()` (both check `layer.active`), lowering the board layer's hit order below tokens while inactive, and accepting that keyboard actions (Delete, copy/paste, undo, arrows) act on tokens, not notes. Mouse only.
+
+---
+
+## Implementation notes (2026-12-05)
+
+Done as planned, with these differences and additions:
+
+- **Helpers split out:** `scripts/canvas/board.js` (`BOARD_LAYER`, `getBoardLayer()`, `isBoardActive()`, `boardNotes()`) has no imports, so `connection-manager.js` etc. can use it without an import cycle through `board-layer.js`.
+- **Toolbar:** order 3.5 (right after Drawings). Select tool title "Select Notes". `paletteClass = null` so the drawing palette never shows.
+- **Undo (step 6):** done as described. Create events are moved in a microtask: the documents are created synchronously right after `storeHistory`, so they are in the collection by then. The UNVERIFIED point is settled by core source: history is written from the server response, so an update cancelled in `preUpdateDrawing` is never recorded. Events carrying the new option `ibSocket` (GM acting for a player) are not filed at all. Board-layer undo goes through `collaborativeDelete`/`collaborativeCreateMany` (keepId), so players can undo too.
+- **Socket:** admin actions now run on the active GM only (`game.users.activeGM`); before, every online GM created the player's note. GM-side operations pass `ibSocket: true`. `collaborativeCreate*` creates directly for GMs and users with `DRAWING_CREATE` (was `scene.canUserModify(user, "create")`). `collaborativeDelete(id, sceneId, options)` takes options (for `isUndo`).
+- **Removed `postCreateFixup()`** (creation-utils): it forced `eventMode` on new notes for the old IB mode; `isInteractable` on the board layer covers it. Note cursor `grab` moved to `CustomDrawing._refreshState()`.
+- **Setup dialog:** only the two file permissions remain; it opens from the settings menu only. Settings `showSetupWarning` and `setupInitialized` and the "don't show again" button were removed.
+- **GM cut & paste across scenes:** `preDeleteDrawing` also lets `options.replacements` through (core's cross-scene cut deletes the originals with it).
+- **Revelation veil refresh** (`revelation-layer.js`) refreshes both layers.

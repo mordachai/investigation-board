@@ -1,5 +1,6 @@
 import { MODULE_ID } from "../config.js";
 import { requestGlobalRedraw } from "./connection-manager.js";
+import { boardNotes } from "./board.js";
 import {
   isRevelationScene, isVeiledScene, veilOf, regionImage, showsArt, isRevealedToViewer, isVeiledAt,
   invalidateViewer, getGMView, anySightItem, viewerAlternate, transitionOf,
@@ -309,7 +310,8 @@ function refreshPlaceables() {
   if (!canvas?.ready) return;
   for (const t of canvas.tokens?.placeables ?? []) t.renderFlags.set({ refreshVisibility: true });
   for (const n of canvas.notes?.placeables ?? []) n.renderFlags.set({ refreshVisibility: true });
-  for (const d of canvas.drawings?.placeables ?? []) d.renderFlags.set({ refreshState: true });
+  // Notes (board layer) and ordinary drawings: the veil hides both.
+  for (const d of [...(canvas.drawings?.placeables ?? []), ...boardNotes()]) d.renderFlags.set({ refreshState: true });
   requestGlobalRedraw();
 }
 

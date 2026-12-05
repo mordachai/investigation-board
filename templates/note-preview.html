@@ -1,5 +1,5 @@
 <div class="ib-note-preview ib-dialog {{noteType}}-preview">
-    {{#if (or (eq noteType "photo") (eq noteType "handout") (eq noteType "media"))}}
+    {{#if showImagePreview}}
         <div class="preview-image-container">
             {{#if (eq noteType "photo")}}
                 <div class="photo-frame-wrapper">
@@ -25,7 +25,9 @@
                              style="color: {{textColor}}; font-size: {{mediaLabelFontSize}}px;">{{text}}</div>
                         {{/if}}
                     </div>
-                    {{#if audioPath}}
+                    {{#if isVideoDisplay}}
+                        <div class="no-audio-msg">No video file linked to this note.</div>
+                    {{else if audioPath}}
                         <div class="media-interface">
                             <div class="audio-player-container">
                                 <audio class="local-audio-player" controls src="{{audioPath}}"></audio>

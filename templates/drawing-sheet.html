@@ -75,7 +75,7 @@
   {{/if}}
 
   {{!-- TEXT + APPEARANCE — sticky, photo, index only --}}
-  {{#unless (or (eq noteType "handout") (eq noteType "media") (eq noteType "pin") (eq noteType "document"))}}
+  {{#if showTextFields}}
     <div class="form-group">
       <label for="text">Note Text:</label>
       <textarea name="text" rows="4" placeholder="Enter note text...">{{text}}</textarea>
@@ -150,7 +150,7 @@
       </div>
       {{/if}}
     </div>
-  {{/unless}}
+  {{/if}}
 
   {{!-- Pin selector for types without a font row (pin-only and handout only — media uses its own tab) --}}
   {{#if (and showPinSelector (or (eq noteType "pin") (eq noteType "handout")))}}
@@ -165,10 +165,12 @@
   </div>
   {{/if}}
 
-  {{!-- Media Note — tabbed interface --}}
+  {{!-- Media Note: audio (cassette) or video (VHS, tabbed with its effects).
+        The mode is fixed when the note is created (two toolbar buttons). --}}
   {{#if (eq noteType "media")}}
 
-    {{!-- Tab buttons --}}
+    {{!-- Tab buttons (video only) --}}
+    {{#if isVideoMedia}}
     <div class="ib-tabs">
       <button type="button" class="ib-tab-btn active" data-tab="note">
         <i class="fas fa-file-alt"></i> Note
@@ -177,48 +179,14 @@
         <i class="fas fa-wand-magic-sparkles"></i> Effects
       </button>
     </div>
+    {{/if}}
 
     {{!-- NOTE TAB --}}
     <div class="ib-tab-panel active" data-panel="note">
 
-      {{!-- Media type toggle — sensitive: switching modes clears the opposite
-            file path, and users without FILES_BROWSE can't set a new one --}}
-      {{#if canViewSensitive}}
-      <div class="form-group ib-media-type-toggle">
-        <label>Media Type:</label>
-        <div class="ib-media-radios">
-          <label class="ib-radio-label">
-            <input type="radio" name="mediaMode" value="audio" {{#if (eq mediaMode "audio")}}checked{{/if}} />
-            <i class="fas fa-cassette-tape"></i> Audio
-          </label>
-          <label class="ib-radio-label">
-            <input type="radio" name="mediaMode" value="video" {{#if (eq mediaMode "video")}}checked{{/if}} />
-            <i class="fas fa-film"></i> Video
-          </label>
-        </div>
-      </div>
-      {{/if}}
-
-      {{!-- AUDIO fields --}}
-      <div class="ib-audio-fields" {{#if (eq mediaMode "video")}}style="display:none"{{/if}}>
-        {{#if canViewSensitive}}
-        <div class="form-group">
-          <label for="audioPath">Audio File:</label>
-          <div class="file-picker">
-            <input type="text" name="audioPath" value="{{audioPath}}" placeholder="Select audio file..." readonly />
-            <button type="button" class="audio-picker-button" title="Browse Audio">
-              <i class="fas fa-music"></i>
-            </button>
-            <button type="button" class="preview-audio-btn" title="Preview Audio" {{#unless audioPath}}disabled{{/unless}}>
-              <i class="fas fa-play"></i>
-            </button>
-          </div>
-        </div>
-        {{/if}}
-      </div>
-
+      {{#if isVideoMedia}}
       {{!-- VIDEO fields --}}
-      <div class="ib-video-fields" {{#if (eq mediaMode "audio")}}style="display:none"{{/if}}>
+      <div class="ib-video-fields">
         {{#if canViewSensitive}}
         <div class="form-group">
           <label for="videoPath">Video File:</label>
@@ -241,14 +209,38 @@
           </select>
         </div>
       </div>
+      {{else}}
+      {{!-- AUDIO fields --}}
+      <div class="ib-audio-fields">
+        {{#if canViewSensitive}}
+        <div class="form-group">
+          <label for="audioPath">Audio File:</label>
+          <div class="file-picker">
+            <input type="text" name="audioPath" value="{{audioPath}}" placeholder="Select audio file..." readonly />
+            <button type="button" class="audio-picker-button" title="Browse Audio">
+              <i class="fas fa-music"></i>
+            </button>
+            <button type="button" class="preview-audio-btn" title="Preview Audio" {{#unless audioPath}}disabled{{/unless}}>
+              <i class="fas fa-play"></i>
+            </button>
+          </div>
+        </div>
+        {{/if}}
+        <div class="form-group">
+          <label class="ib-effect-label">
+            <input type="checkbox" name="audioEffectEnabled"
+              {{#if audioEffectEnabled}}checked{{/if}} />
+            Tape Effect
+          </label>
+        </div>
+      </div>
+      {{/if}}
 
       {{!-- Label text — rendered directly on the cassette or VHS sprite on canvas --}}
       <div class="form-group">
         <label>Label Text:</label>
         <textarea name="text" rows="3"
-          placeholder="{{#if (eq mediaMode "video")}}Write on the VHS label...{{else}}Write on the cassette label...{{/if}}"
-          data-placeholder-audio="Write on the cassette label..."
-          data-placeholder-video="Write on the VHS label...">{{text}}</textarea>
+          placeholder="{{#if isVideoMedia}}Write on the VHS label...{{else}}Write on the cassette label...{{/if}}">{{text}}</textarea>
       </div>
 
       <div class="form-group color-settings">
@@ -303,7 +295,8 @@
 
     </div>{{!-- /note tab --}}
 
-    {{!-- EFFECTS TAB --}}
+    {{!-- EFFECTS TAB (video only) --}}
+    {{#if isVideoMedia}}
     <div class="ib-tab-panel" data-panel="effects">
       <div class="ib-effects-section">
 
@@ -356,6 +349,13 @@
             </div>
           </div>
         </div>
+
+        <h4>Sound</h4>
+        <label class="ib-effect-label">
+          <input type="checkbox" name="audioEffectEnabled"
+            {{#if audioEffectEnabled}}checked{{/if}} />
+          Tape Effect
+        </label>
 
         <h4>Timestamp</h4>
         <label class="ib-effect-label">
@@ -419,13 +419,6 @@
           </div>
         </div>
 
-        <h4>Audio</h4>
-        <label class="ib-effect-label">
-          <input type="checkbox" name="audioEffectEnabled"
-            {{#if audioEffectEnabled}}checked{{/if}} />
-          Tape Effect <span style="color:#aaa;font-size:10px">(audio mode only)</span>
-        </label>
-
         <div class="ib-reset-row">
           <button type="button" class="ib-preview-video-btn">
             <i class="fas fa-play"></i> Preview Video
@@ -437,6 +430,7 @@
 
       </div>
     </div>{{!-- /effects tab --}}
+    {{/if}}
 
   {{/if}}{{!-- /media --}}
 

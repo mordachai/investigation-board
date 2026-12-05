@@ -14,6 +14,11 @@ const CREATE_REQUEST_TIMEOUT_MS = 10000;
 const SOCKET_UPDATE_ALLOWED_KEYS = new Set(["x", "y", "rotation", "shape", "fillAlpha", "name"]);
 const SOCKET_UPDATE_ALLOWED_PREFIXES = ["shape.", `flags.${MODULE_ID}.`];
 
+/** Notes are Drawing documents: creating them directly needs core's DRAWING_CREATE. */
+function canCreateDirectly() {
+  return game.user.isGM || game.user.can("DRAWING_CREATE");
+}
+
 function sanitizeSocketUpdateData(updateData) {
   const clean = {};
   for (const [key, value] of Object.entries(updateData || {})) {
@@ -90,8 +95,9 @@ export async function collaborativeCreate(createData, options = {}, sceneId = nu
   // Inject flag to identify this as a tool-initiated creation
   const createOptions = { ...options, ibCreation: true };
 
-  // If user is GM or has permission to create drawings in the scene, create directly
-  if (game.user.isGM || scene.canUserModify(game.user, "create")) {
+  // GMs, and players the GM gave "Use Drawing Tools", create directly; everyone else
+  // through the GM's client.
+  if (canCreateDirectly()) {
     return await scene.createEmbeddedDocuments("Drawing", [createData], createOptions);
   }
 
@@ -138,8 +144,9 @@ export async function collaborativeCreateMany(createDataArray, options = {}, sce
   // Inject flag to identify this as a tool-initiated creation
   const createOptions = { ...options, ibCreation: true };
 
-  // If user is GM or has permission to create drawings in the scene, create directly
-  if (game.user.isGM || scene.canUserModify(game.user, "create")) {
+  // GMs, and players the GM gave "Use Drawing Tools", create directly; everyone else
+  // through the GM's client.
+  if (canCreateDirectly()) {
     return await scene.createEmbeddedDocuments("Drawing", createDataArray, createOptions);
   }
 
@@ -173,8 +180,11 @@ export async function collaborativeCreateMany(createDataArray, options = {}, sce
 
 /**
  * Deletes a drawing document, using socket communication if the user doesn't have permission.
+ * @param {string} drawingId
+ * @param {string|null} [sceneId]  Defaults to the viewed scene
+ * @param {object} [options]       Extra delete options (e.g. isUndo), direct deletes only
  */
-export async function collaborativeDelete(drawingId, sceneId = null) {
+export async function collaborativeDelete(drawingId, sceneId = null, options = {}) {
   const scene = sceneId ? game.scenes.get(sceneId) : canvas.scene;
   if (!scene) return;
 
@@ -183,7 +193,7 @@ export async function collaborativeDelete(drawingId, sceneId = null) {
 
   // If user is GM or has owner permission, delete directly
   if (game.user.isGM || drawing.testUserPermission(game.user, "OWNER")) {
-    await drawing.delete({ ibDelete: true });
+    await drawing.delete({ ...options, ibDelete: true });
     return;
   }
 
@@ -262,7 +272,7 @@ export function handleSocketMessage(data) {
         // and have access to the music-volume slider. Mirrors the openVideoPlayer pattern.
         if (data.drawingId) {
           const { NotePreviewer } = await import("../apps/note-previewer.js");
-          const drawing = canvas.drawings?.get(data.drawingId)?.document
+          const drawing = canvas.scene?.drawings.get(data.drawingId)
                        ?? game.scenes.active?.drawings.get(data.drawingId);
           if (drawing) {
             const appId = `note-preview-${data.drawingId}`;
@@ -299,7 +309,7 @@ export function handleSocketMessage(data) {
     // Open the VideoPlayer window for the given drawing on this client
     (async () => {
       const { VideoPlayer } = await import("../apps/video-player.js");
-      const drawing = canvas.drawings?.get(data.drawingId)?.document
+      const drawing = canvas.scene?.drawings.get(data.drawingId)
                    ?? game.scenes.active?.drawings.get(data.drawingId);
       if (!drawing) return;
       const appId = `video-player-${data.drawingId}`;
@@ -339,8 +349,10 @@ export function handleSocketMessage(data) {
     return;
   }
 
-  // Admin actions - only GM processes socket requests
-  if (!game.user.isGM) return;
+  // Admin actions: processed by one GM only (the active GM), or each online GM would
+  // create the same note again. Operations carry `ibSocket` so they stay out of that
+  // GM's undo history (see board-layer.js).
+  if (!game.users.activeGM?.isSelf) return;
 
   if (data.action === "createDrawing") {
     const scene = game.scenes.get(data.sceneId);
@@ -357,7 +369,7 @@ export function handleSocketMessage(data) {
     }
 
     // Pass along the original requesting userId so we can filter the sheet opening
-    const options = { ...data.options, ibRequestingUser: data.requestingUser };
+    const options = { ...data.options, ibRequestingUser: data.requestingUser, ibSocket: true };
     scene.createEmbeddedDocuments("Drawing", [{ ...data.createData, type: "r" }], options).then(created => {
       if (data.requestId) {
         socket.emit(SOCKET_NAME, {
@@ -385,7 +397,7 @@ export function handleSocketMessage(data) {
       return;
     }
 
-    const options = { ...data.options, ibRequestingUser: data.requestingUser };
+    const options = { ...data.options, ibRequestingUser: data.requestingUser, ibSocket: true };
     scene.createEmbeddedDocuments("Drawing", sanitizedArray.map(cd => ({ ...cd, type: "r" })), options).then(created => {
       if (data.requestId) {
         socket.emit(SOCKET_NAME, {
@@ -426,7 +438,7 @@ export function handleSocketMessage(data) {
     if (drawing.fillAlpha === 0 && drawing.strokeWidth === 0 && !("fillAlpha" in updateData)) {
       updateData.fillAlpha = 0.001;
     }
-    drawing.update(updateData);
+    drawing.update(updateData, { ibSocket: true });
   }
 
   if (data.action === "deleteDrawing") {
@@ -442,7 +454,7 @@ export function handleSocketMessage(data) {
       return;
     }
 
-    drawing.delete({ ibDelete: true });
+    drawing.delete({ ibDelete: true, ibSocket: true });
   }
 }
 

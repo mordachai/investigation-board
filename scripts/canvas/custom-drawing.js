@@ -1,7 +1,7 @@
 import { MODULE_ID, SOCKET_NAME, VIDEO_EXTENSIONS, DEFAULT_STAMP_TINT, FONTS } from "../config.js";
-import { InvestigationBoardState } from "../state.js";
+import { isBoardActive, getBoardLayer } from "./board.js";
 import { collaborativeUpdate, collaborativeDelete, socket, activeGlobalSounds, activeVideoBroadcasts } from "../utils/socket-handler.js";
-import { truncateText, resolvePinImage, getAvailablePinFiles, pickPinFileForDrawing, resolveStampImage, getAvailableStampFiles, getActiveTheme, resolveInk, openDocument } from "../utils/helpers.js";
+import { truncateText, resolvePinImage, getAvailablePinFiles, pickPinFileForDrawing, resolveStampImage, getAvailableStampFiles, getActiveTheme, resolveInk, openDocument, mediaModeOf } from "../utils/helpers.js";
 import { NotePreviewer } from "../apps/note-previewer.js";
 import { getEntry } from "../utils/case-files.js";
 import { VideoPlayer } from "../apps/video-player.js";
@@ -127,34 +127,6 @@ export class CustomDrawing extends Drawing {
   }
 
   /**
-   * Override canUserModify to allow all users to 'update' investigation board notes.
-   * This is crucial for Foundry's MouseInteractionManager to permit right-click and other interactions.
-   */
-  canUserModify(user, action) {
-    const noteData = this.document.flags?.[MODULE_ID];
-    if (noteData?.type) {
-      return true;
-    }
-    return super.canUserModify(user, action);
-  }
-
-  /**
-   * Override testUserPermission to grant all players 'UPDATE' permission for investigation notes.
-   * This is the lowest-level way to ensure Foundry's interaction managers permit right-click.
-   */
-  testUserPermission(user, permission, {exact=false}={}) {
-    const noteData = this.document.flags?.[MODULE_ID];
-    if (noteData?.type) {
-      // Treat all users as having at least UPDATE permission for context menus and dragging
-      const levels = foundry.CONST.DOCUMENT_OWNERSHIP_LEVELS;
-      const targetLevel = typeof permission === "string" ? levels[permission] : permission;
-      
-      if (targetLevel <= levels.OWNER) return true;
-    }
-    return super.testUserPermission(user, permission, {exact});
-  }
-
-  /**
    * Override _canConfigure to allow all users to access the configuration and context menus.
    */
   _canConfigure(user, event) {
@@ -216,6 +188,9 @@ export class CustomDrawing extends Drawing {
     super._refreshState();
     const noteData = this.document.flags?.[MODULE_ID];
     if (!noteData?.type) return;
+
+    // Grab cursor over a note the user can move (pins set their own in updatePins()).
+    this.cursor = this.isInteractable ? "grab" : null;
 
     // Handout keeps full controls — leave Foundry's defaults untouched.
     if (noteData.type === "handout") return;
@@ -291,7 +266,7 @@ export class CustomDrawing extends Drawing {
     if (noteData?.type === "pin") return;
     if (noteData?.type) {
       // Route video media notes to VideoPlayer, everything else to NotePreviewer
-      if (noteData.type === "media" && noteData.videoPath) {
+      if (noteData.type === "media" && mediaModeOf(noteData) === "video" && noteData.videoPath) {
         new VideoPlayer(this.document).render(true);
       } else {
         new NotePreviewer(this.document).render(true);
@@ -305,7 +280,7 @@ export class CustomDrawing extends Drawing {
    * Explicit override for single right-click.
    */
   _onClickRight(event) {
-    if (!InvestigationBoardState.isActive) return super._onClickRight(event);
+    if (!isBoardActive()) return super._onClickRight(event);
     const noteData = this.document.flags?.[MODULE_ID];
     if (!noteData?.type) return super._onClickRight(event);
 
@@ -318,7 +293,7 @@ export class CustomDrawing extends Drawing {
    * This prevents Foundry from opening the default config sheet on a right double-click.
    */
   _onClickRight2(event) {
-    if (!InvestigationBoardState.isActive) return super._onClickRight2(event);
+    if (!isBoardActive()) return super._onClickRight2(event);
     const noteData = this.document.flags?.[MODULE_ID];
     if (!noteData?.type) return super._onClickRight2(event);
 
@@ -444,7 +419,7 @@ export class CustomDrawing extends Drawing {
 
       if (connections.length > 0) {
         connections.forEach((conn, i) => {
-          const targetDrawing = canvas.drawings.get(conn.targetId);
+          const targetDrawing = getBoardLayer()?.get(conn.targetId);
           const targetFlags = targetDrawing?.document.flags[MODULE_ID];
           const rawText = (targetFlags?.text || targetFlags?.title || '')
             .replace(/<[^>]*>/g, '').trim();
@@ -573,7 +548,7 @@ export class CustomDrawing extends Drawing {
         { id: 'photo',    label: 'Photo Note',   icon: 'fa-solid fa-camera-polaroid' },
         { id: 'index',    label: 'Index Card',   icon: 'fa-regular fa-subtitles' },
         { id: 'handout',  label: 'Handout',      icon: 'fas fa-image' },
-        { id: 'media',    label: 'Media Note',   icon: 'fas fa-cassette-tape' },
+        { id: 'media',    label: 'Audio Note',   icon: 'fas fa-cassette-tape' },
       ];
       convertTypes.forEach(ct => {
         const convertOption = document.createElement('div');
@@ -632,8 +607,9 @@ export class CustomDrawing extends Drawing {
       menu.remove();
     };
 
-    const isVideoMedia = noteData.type === "media" && !!noteData.videoPath;
-    const isAudioMedia = noteData.type === "media" && !!noteData.audioPath;
+    const mediaMode = noteData.type === "media" ? mediaModeOf(noteData) : null;
+    const isVideoMedia = mediaMode === "video" && !!noteData.videoPath;
+    const isAudioMedia = mediaMode === "audio" && !!noteData.audioPath;
 
     // Audio-media-specific options (existing cassette notes)
     if (isAudioMedia) {
@@ -1155,7 +1131,7 @@ export class CustomDrawing extends Drawing {
       const isVideo = isVideoMedia(noteData);
       // isVideoDisplay uses the mediaMode flag so layout/text position is correct even
       // when a video-mode note has no videoPath set yet (isVideo would be false then).
-      const isVideoDisplay = (noteData.mediaMode ?? (noteData.videoPath ? 'video' : 'audio')) === 'video';
+      const isVideoDisplay = mediaModeOf(noteData) === 'video';
       const drawingWidth = this.document.shape.width || 400;
       // Audio cassette ratio: 0.74 (470×350) — VHS tape ratio: 0.571 (875×500)
       const drawingHeight = this.document.shape.height || Math.round(drawingWidth * (isVideo ? 0.571 : 0.74));
@@ -1837,7 +1813,7 @@ export class CustomDrawing extends Drawing {
  * @param {object} noteData  flags[MODULE_ID] from a media note
  */
 export function isVideoMedia(noteData) {
-  if (!noteData?.videoPath) return false;
+  if (mediaModeOf(noteData) !== "video" || !noteData?.videoPath) return false;
   const ext = noteData.videoPath.split(".").pop().toLowerCase();
   return VIDEO_EXTENSIONS.includes(ext);
 }

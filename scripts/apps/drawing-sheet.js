@@ -5,13 +5,10 @@ import {
   DEFAULT_CONNECTION_LINE_WIDTH,
   NOTE_TYPE_LABELS,
 } from '../config.js';
-import { getAvailablePinFiles, getActiveTheme, resolveInk } from '../utils/helpers.js';
+import { getAvailablePinFiles, getActiveTheme, resolveInk, mediaModeOf, tapeEffectOn } from '../utils/helpers.js';
 import { collaborativeUpdate } from '../utils/socket-handler.js';
+import { getBoardLayer } from '../canvas/board.js';
 import { applyTapeEffectToSound } from '../utils/audio-utils.js';
-import {
-  getRandomCassetteImage,
-  getRandomVideoImage,
-} from '../utils/creation-utils.js';
 import { VideoPlayer } from '../apps/video-player.js';
 import {
   startConnectionAnimation,
@@ -34,6 +31,11 @@ function num(v, fallback, parser = parseFloat) {
 }
 
 export class CustomDrawingSheet extends DrawingConfig {
+  // Shared module palette and font (styles/style.css, .ib-app); merged with core's classes
+  static DEFAULT_OPTIONS = {
+    classes: ["ib-app"],
+  };
+
   constructor(...args) {
     super(...args);
     this.previewSound = null;
@@ -91,6 +93,7 @@ export class CustomDrawingSheet extends DrawingConfig {
 
     // Merge custom data into context
     context.noteType = customData.noteType;
+    context.showTextFields = customData.showTextFields;
     context.text = customData.text;
     context.image = customData.image;
     context.audioPath = customData.audioPath;
@@ -108,6 +111,7 @@ export class CustomDrawingSheet extends DrawingConfig {
     context.videoFormat = customData.videoFormat;
     context.videoEffects = customData.videoEffects;
     context.mediaMode = customData.mediaMode;
+    context.isVideoMedia = customData.mediaMode === 'video';
     context.videoFormats = customData.videoFormats;
     // Document fields
     context.title = customData.title;
@@ -151,7 +155,7 @@ export class CustomDrawingSheet extends DrawingConfig {
     // Get connections and format them for display
     const connections = this.document.flags[MODULE_ID]?.connections || [];
     const formattedConnections = connections.map((conn, index) => {
-      const targetDrawing = canvas.drawings.get(conn.targetId);
+      const targetDrawing = getBoardLayer()?.get(conn.targetId);
       let targetLabel = 'Unknown Note';
       if (targetDrawing) {
         const targetData = targetDrawing.document.flags[MODULE_ID];
@@ -161,10 +165,12 @@ export class CustomDrawingSheet extends DrawingConfig {
             photo: 'Photo Note',
             index: 'Index Card',
             handout: 'Handout',
-            media: 'Media Note',
+            media: 'Audio Note',
             document: 'Document Note',
           };
-          targetLabel = typeLabels[targetData.type] || 'Note';
+          const isVideo = targetData.type === 'media'
+            && mediaModeOf(targetData) === 'video';
+          targetLabel = isVideo ? 'Video Note' : (typeLabels[targetData.type] || 'Note');
         }
       } else {
         targetLabel = 'Deleted Note';
@@ -187,17 +193,17 @@ export class CustomDrawingSheet extends DrawingConfig {
       : game.settings.get(MODULE_ID, 'baseFontSize');
 
     const ibFlags = this.document.flags[MODULE_ID] || {};
-    const isVideoNote = !!ibFlags.videoPath;
-    // mediaMode is stored explicitly in flags when the user toggles the radio button.
-    // Fall back to deriving it from videoPath for notes created before this field existed.
-    const mediaMode = ibFlags.mediaMode ?? (isVideoNote ? 'video' : 'audio');
+    const mediaMode = mediaModeOf(ibFlags);
 
     const data = {
       document: this.document,
       noteType: noteType,
+      // Computed here, not with (or …) in the template: some systems (City of Mist)
+      // replace the global `or` helper with one that reads only two arguments.
+      showTextFields: ["sticky", "photo", "index"].includes(noteType),
       text: ibFlags.text ?? '',
       audioPath: ibFlags.audioPath || '',
-      audioEffectEnabled: ibFlags.audioEffectEnabled !== false,
+      audioEffectEnabled: tapeEffectOn(ibFlags),
       linkedObject: ibFlags.linkedObject || '',
       image:
         ibFlags.image ||
@@ -515,48 +521,6 @@ export class CustomDrawingSheet extends DrawingConfig {
       });
     }
 
-    // Media type toggle (audio ↔ video)
-    const mediaRadios = this.element.querySelectorAll(
-      "input[name='mediaMode']",
-    );
-    const audioFields = this.element.querySelector('.ib-audio-fields');
-    const videoFields = this.element.querySelector('.ib-video-fields');
-    // Label text placeholder — update when mode changes
-    const labelTextarea = this.element.querySelector("textarea[name='text'][data-placeholder-audio]");
-    mediaRadios.forEach((radio) => {
-      radio.addEventListener('change', async () => {
-        const isVideo = radio.value === 'video';
-        if (audioFields) audioFields.style.display = isVideo ? 'none' : '';
-        if (videoFields) videoFields.style.display = isVideo ? '' : 'none';
-        if (labelTextarea) {
-          labelTextarea.placeholder = isVideo
-            ? labelTextarea.dataset.placeholderVideo
-            : labelTextarea.dataset.placeholderAudio;
-        }
-
-        // Persist mediaMode explicitly in flags so the sheet re-render (triggered by
-        // ApplicationV2's auto-render-on-document-update) reads the correct value and
-        // doesn't snap the radio back to its previous state.
-        const w = this.document.shape.width || 400;
-        await collaborativeUpdate(this.document.id, {
-          ...this._captureUnsavedTextFields(),
-          [`flags.${MODULE_ID}.mediaMode`]: radio.value,
-          [`flags.${MODULE_ID}.image`]: isVideo
-            ? getRandomVideoImage()
-            : getRandomCassetteImage(),
-          [`flags.${MODULE_ID}.pinColor`]: isVideo ? 'none' : '',
-          'shape.height': Math.round(w * (isVideo ? 0.571 : 0.74)),
-        });
-
-        // Foundry doesn't await async hook handlers, so the updateDrawing hook's
-        // placeable.refresh() races with the frame render cycle and the sprite
-        // texture update loses. Force a synchronous sprite redraw here, same as
-        // the submit handler does after its collaborativeUpdate.
-        const placeable = canvas.drawings.get(this.document.id);
-        if (placeable) await placeable.refresh();
-      });
-    });
-
     // Video file picker
     const videoPickerButton = this.element.querySelector(
       '.video-picker-button',
@@ -622,7 +586,7 @@ export class CustomDrawingSheet extends DrawingConfig {
                   });
 
                   // Refresh the drawing on canvas
-                  const drawing = canvas.drawings.get(this.document.id);
+                  const drawing = getBoardLayer()?.get(this.document.id);
                   if (drawing) {
                     await drawing.refresh();
                   }
@@ -638,7 +602,7 @@ export class CustomDrawingSheet extends DrawingConfig {
               });
 
               // Refresh the drawing on canvas
-              const drawing = canvas.drawings.get(this.document.id);
+              const drawing = getBoardLayer()?.get(this.document.id);
               if (drawing) {
                 await drawing.refresh();
               }
@@ -672,7 +636,7 @@ export class CustomDrawingSheet extends DrawingConfig {
           });
 
           // Refresh the drawing on canvas
-          const drawing = canvas.drawings.get(this.document.id);
+          const drawing = getBoardLayer()?.get(this.document.id);
           if (drawing) {
             await drawing.refresh();
           }
@@ -750,26 +714,18 @@ export class CustomDrawingSheet extends DrawingConfig {
           }
 
           if (noteType === 'media') {
-            const prevMode =
-              this.document.flags[MODULE_ID]?.mediaMode ??
-              (!!this.document.flags[MODULE_ID]?.videoPath ? 'video' : 'audio');
-            // Radio is hidden without FILES_BROWSE — fall back to the stored
-            // mode so a player save doesn't silently flip the note to audio
-            const newMode = data.mediaMode || prevMode;
-            const modeChanged = prevMode !== newMode;
+            // The mode is fixed at creation (Audio Note / Video Note)
+            const mode = mediaModeOf(this.document.flags[MODULE_ID]);
+            updates[`flags.${MODULE_ID}.mediaMode`] = mode;
 
-            updates[`flags.${MODULE_ID}.mediaMode`] = newMode;
-
-            if (newMode === 'video') {
+            if (mode === 'video') {
               // videoPath field is hidden without FILES_BROWSE — only write it
               // when present in the form, so player saves don't wipe GM paths.
               if (data.videoPath !== undefined) {
                 updates[`flags.${MODULE_ID}.videoPath`] = data.videoPath;
               }
-              // Clear the opposite path only on an actual mode switch
-              if (modeChanged) {
-                updates[`flags.${MODULE_ID}.audioPath`] = '';
-              }
+              updates[`flags.${MODULE_ID}.audioEffectEnabled`] =
+                !!data.audioEffectEnabled;
               updates[`flags.${MODULE_ID}.videoFormat`] =
                 data.videoFormat || 'crt';
               updates[`flags.${MODULE_ID}.videoEffects`] = {
@@ -807,28 +763,13 @@ export class CustomDrawingSheet extends DrawingConfig {
                 timestampColor:
                   data['videoEffects.timestampColor'] || EFFECT_DEFAULTS.timestampColor,
               };
-              // Only swap canvas sprite on mode change — the radio change handler
-              // already handles immediate updates, but this covers Save-without-toggle.
-              if (modeChanged) {
-                const w = this.document.shape.width || 400;
-                updates[`flags.${MODULE_ID}.image`] = getRandomVideoImage();
-                updates['shape.height'] = Math.round(w * 0.571);
-              }
             } else {
               // audioPath field is hidden without FILES_BROWSE — same guard
               if (data.audioPath !== undefined) {
                 updates[`flags.${MODULE_ID}.audioPath`] = data.audioPath;
               }
-              if (modeChanged) {
-                updates[`flags.${MODULE_ID}.videoPath`] = '';
-              }
               updates[`flags.${MODULE_ID}.audioEffectEnabled`] =
                 !!data.audioEffectEnabled;
-              if (modeChanged) {
-                const w = this.document.shape.width || 400;
-                updates[`flags.${MODULE_ID}.image`] = getRandomCassetteImage();
-                updates['shape.height'] = Math.round(w * 0.74);
-              }
             }
           }
 
@@ -846,7 +787,10 @@ export class CustomDrawingSheet extends DrawingConfig {
           } else if (noteType === 'handout' || noteType === 'pin') {
             updates.name = NOTE_TYPE_LABELS[noteType];
           } else {
-            updates.name = (data.text || '').trim() || NOTE_TYPE_LABELS[noteType] || '';
+            const typeLabel = noteType === 'media'
+              ? (mediaModeOf(this.document.flags[MODULE_ID]) === 'video' ? 'Video Note' : 'Audio Note')
+              : NOTE_TYPE_LABELS[noteType];
+            updates.name = (data.text || '').trim() || typeLabel || '';
           }
 
           if (data.linkedObject !== undefined) {
@@ -901,7 +845,7 @@ export class CustomDrawingSheet extends DrawingConfig {
           await collaborativeUpdate(this.document.id, updates);
 
           // Refresh the drawing on canvas
-          const drawing = canvas.drawings.get(this.document.id);
+          const drawing = getBoardLayer()?.get(this.document.id);
           if (drawing) {
             await drawing.refresh();
           }

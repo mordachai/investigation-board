@@ -6,7 +6,7 @@ export class NoteDefaultsDialog extends HandlebarsApplicationMixin(ApplicationV2
   static DEFAULT_OPTIONS = {
     id: "ib-note-defaults",
     tag: "div",
-    classes: ["ib-note-defaults-app"],
+    classes: ["ib-app", "ib-note-defaults-app"],
     window: {
       title: "Investigation Board: Note Defaults",
       resizable: false,
@@ -34,6 +34,7 @@ export class NoteDefaultsDialog extends HandlebarsApplicationMixin(ApplicationV2
       photoNoteDefaultText:  game.settings.get(MODULE_ID, "photoNoteDefaultText"),
       indexNoteDefaultText:  game.settings.get(MODULE_ID, "indexNoteDefaultText"),
       mediaNoteDefaultText:  game.settings.get(MODULE_ID, "mediaNoteDefaultText"),
+      videoNoteDefaultText:  game.settings.get(MODULE_ID, "videoNoteDefaultText"),
     };
   }
 
@@ -59,7 +60,7 @@ export class NoteDefaultsDialog extends HandlebarsApplicationMixin(ApplicationV2
     const getStr = (name) => html.querySelector(`[name="${name}"]`)?.value ?? null;
 
     const numKeys = ["stickyNoteWidth", "photoNoteWidth", "indexNoteWidth", "handoutNoteWidth", "handoutNoteHeight"];
-    const strKeys = ["stickyNoteDefaultText", "photoNoteDefaultText", "indexNoteDefaultText", "mediaNoteDefaultText"];
+    const strKeys = ["stickyNoteDefaultText", "photoNoteDefaultText", "indexNoteDefaultText", "mediaNoteDefaultText", "videoNoteDefaultText"];
 
     for (const key of numKeys) {
       const val = getNum(key);

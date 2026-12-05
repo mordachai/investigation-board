@@ -1,7 +1,7 @@
 import { MODULE_ID, SOCKET_NAME } from "../config.js";
 import { socket, activeGlobalSounds, collaborativeUpdate } from "../utils/socket-handler.js";
 import { applyTapeEffectToElement, applyTapeEffectToSound } from "../utils/audio-utils.js";
-import { getActiveTheme, resolveInk, openDocument } from "../utils/helpers.js";
+import { getActiveTheme, resolveInk, openDocument, mediaModeOf } from "../utils/helpers.js";
 
 // v13 namespaced imports
 const ApplicationV2 = foundry.applications.api.ApplicationV2;
@@ -24,7 +24,7 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static DEFAULT_OPTIONS = {
     tag: "div",
-    classes: ["note-preview-app"],
+    classes: ["ib-app", "note-preview-app"],
     window: {
       title: "Note Preview",
       resizable: true,
@@ -73,8 +73,7 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
     const fontBoost = font === "Caveat" ? 1.25 : 1.0;
 
     // Media label text — same mode detection as the canvas renderer
-    const mediaMode = noteData?.mediaMode ?? (noteData?.videoPath ? 'video' : 'audio');
-    const isVideoDisplay = mediaMode === 'video';
+    const isVideoDisplay = mediaModeOf(noteData) === 'video';
     const mediaDefaultFontSize = isVideoDisplay ? 22 : 16;
     const mediaLabelFontSize = Math.round((noteData?.fontSize ?? mediaDefaultFontSize) * fontBoost);
 
@@ -88,6 +87,9 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
       fontClass: fontClass,
       previewFontSize: (noteData?.fontSize || game.settings.get(MODULE_ID, "baseFontSize")) * 2.5 * fontBoost,
       showSeparateText: showSeparateText,
+      // Computed here, not with (or …) in the template: some systems (City of Mist)
+      // replace the global `or` helper with one that reads only two arguments.
+      showImagePreview: ["photo", "handout", "media"].includes(noteType),
       tint: noteData?.tint || "#ffffff",
       textColor: resolveInk(noteData?.textColor),
       isVideoDisplay: isVideoDisplay,

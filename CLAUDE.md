@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Investigation Board is a Foundry VTT module (currently targeting **v14**, Build 360) that enables collaborative investigation gameplay by allowing all users to create, edit, and move notes on the scene canvas. Notes are implemented as Foundry Drawing objects with custom rendering using PIXI.js sprites.
+Investigation Board is a Foundry VTT module (currently targeting **v14**, Build 360) that enables collaborative investigation gameplay by allowing all users to create, edit, and move notes on the scene canvas. Notes are implemented as Foundry Drawing objects with custom rendering using PIXI.js sprites, on their own canvas layer (`canvas.investigation`) with their own "Investigation Board" toolbar group (since 6.0.0; see Board Layer below).
 
 **Note Types:** sticky, photo, index, handout, media, pin, document
 
@@ -23,7 +23,7 @@ Investigation Board is a Foundry VTT module (currently targeting **v14**, Build 
 
 No build step required for JS/CSS. Edit and reload Foundry.
 
-To test: refresh Foundry after code changes. Existing notes may need `canvas.drawings` refresh or select/deselect. Connection lines auto-update on note movement.
+To test: refresh Foundry after code changes. Existing notes may need `canvas.investigation` refresh or select/deselect. Connection lines auto-update on note movement.
 
 ### Compendium Pack Workflow (unpack/pack)
 
@@ -42,28 +42,29 @@ The `ib-scenes` compendium (`packs/ib-scenes/`) is a LevelDB database — binary
 
 ```text
 scripts/
-├── main.js              # Entry point — all Foundry hooks, IB mode activation/deactivation
+├── main.js              # Entry point — all Foundry hooks
 ├── api.js               # Public API: globalThis.investigationBoard = game.modules.get(id).api (open.*, caseFiles.*)
 ├── config.js            # Constants: MODULE_ID, SOCKET_NAME, DEFAULT_PIN_FOLDER, PIN_COLORS, DEFAULT_STAMP_FOLDER, STAMP_IMAGES, DEFAULT_STAMP_TINT, DEFAULT_CONNECTION_LINE_WIDTH, FONTS, MODULE_FONTS, STICKY_TINTS, INK_COLORS, CASSETTE_IMAGES, VIDEO_IMAGES, VIDEO_EXTENSIONS, DOC_BACKGROUNDS, EFFECT_DEFAULTS, VIDEO_FORMATS
-├── state.js             # Singleton: InvestigationBoardState { isActive }
 ├── settings.js          # Settings registration
 ├── apps/
 │   ├── drawing-sheet.js      # CustomDrawingSheet — note edit dialog
 │   ├── batch-edit-dialog.js  # BatchEditDialog — bulk pin/connection-color edits across a scope of notes
 │   ├── note-previewer.js     # NotePreviewer — floating preview of note content
-│   ├── setup-warning.js      # SetupWarningDialog — GM permission setup prompt
+│   ├── setup-warning.js      # SetupWarningDialog — optional player file permissions (settings menu only)
 │   ├── appearance-dialog.js  # AppearanceDialog — font/color/connection/pin settings
 │   ├── note-defaults-dialog.js # NoteDefaultsDialog — dimensions and default text
 │   ├── video-player.js       # VideoPlayer — ApplicationV2 video playback with broadcast sync
 │   ├── case-files.js         # CaseFiles — GM-only window, tabs Clues (organizer: groups, comments, discovery) and Maps
 │   └── case-maps.js          # Maps tab context/actions/drops (revelation maps, sights); wired into CaseFiles
 ├── canvas/
+│   ├── board.js             # BOARD_LAYER ("investigation"), getBoardLayer(), isBoardActive(), boardNotes() — no imports
+│   ├── board-layer.js       # BoardLayer (canvas.investigation + toolbar group), registerBoardLayer(), Drawings layer without notes, undo routing
 │   ├── custom-drawing.js    # CustomDrawing — PIXI sprite rendering, permission overrides
 │   ├── connection-manager.js# All connection line logic, pins, preview, animations
 │   └── revelation-layer.js  # Revelation maps on the canvas: veil, region illustrations, players' visibility patches
 └── utils/
-    ├── creation-utils.js    # createNote(), all "create from X" helpers, getNoteDimensions()/buildNoteCreateData()/postCreateFixup() (shared skeleton), getRandomCassetteImage(), getRandomVideoImage()
-    ├── helpers.js           # makeFolderImageSource() factory (pins/stamps), truncateText, getEffectiveScale, resolvePinImage/getAvailablePinFiles, resolveStampImage/getAvailableStampFiles, openDocument()
+    ├── creation-utils.js    # createNote(), all "create from X" helpers, getNoteDimensions()/buildNoteCreateData() (shared skeleton), getRandomCassetteImage(), getRandomVideoImage()
+    ├── helpers.js           # mediaModeOf() (audio/video), makeFolderImageSource() factory (pins/stamps), truncateText, getEffectiveScale, resolvePinImage/getAvailablePinFiles, resolveStampImage/getAvailableStampFiles, openDocument()
     ├── socket-handler.js    # collaborativeUpdate/Create/Delete, socket listener
     ├── audio-utils.js       # Tape effect for media notes
     ├── case-files.js        # Case Files data layer: entries/groups setting, reveal → note visibility, hot sync, markers
@@ -78,7 +79,7 @@ assets/
 templates/
 ├── drawing-sheet.html        # Note config dialog (Handlebars)
 ├── note-preview.html         # Note previewer template
-├── setup-warning.html        # GM setup warning template
+├── setup-warning.html        # Player file permissions dialog
 ├── appearance-dialog.html    # Appearance settings dialog
 ├── note-defaults-dialog.html # Note Defaults settings dialog
 ├── video-player.html         # VideoPlayer window (ApplicationV2)
@@ -90,14 +91,12 @@ templates/
 
 ### Module Entry Point: `scripts/main.js`
 
-Registers all Foundry hooks and manages Investigation Board mode:
+Registers all Foundry hooks:
 
-- `Hooks.once("init")` — register settings, set `CONFIG.Drawing.objectClass = CustomDrawing`, register sheet (makeDefault: false), register the `cancelConnection` keybinding (Escape — cancels an in-progress yarn connection; returns `false`/unconsumed when not in connection mode so core Escape behavior still fires)
-- `Hooks.once("ready")` — init socket, force-load fonts via `document.fonts.load()`, migrate legacy `pinColor` setting values, show setup warning to GM if permissions missing
-- `Hooks.on("getSceneControlButtons")` — add 7 tools to `controls.drawings.tools`: 6 note-type creation tools (sticky/photo/index/handout/media/pin) + `batchEditNotes` (opens `BatchEditDialog`) + `caseFiles` (GM only, opens `CaseFiles`)
-- `Hooks.on("renderSceneControls")` — activate/deactivate IB mode when drawings control is selected
+- `Hooks.once("init")` — `registerBoardLayer()` (board-layer.js), register settings, set `CONFIG.Drawing.objectClass = CustomDrawing`, register sheet (makeDefault: false), register the `cancelConnection` keybinding (Escape — cancels an in-progress yarn connection; returns `false`/unconsumed when not in connection mode so core Escape behavior still fires)
+- `Hooks.once("ready")` — init socket, force-load fonts via `document.fonts.load()`, migrate legacy `pinColor` setting values
 - `Hooks.on("preCreateDrawing")` — clear connections and suppress auto-open on paste/duplicate
-- `Hooks.on("createDrawing")` — open edit dialog for creator, refresh interactivity/pins
+- `Hooks.on("createDrawing")` — open edit dialog for creator, redraw pins
 - `Hooks.on("preUpdateDrawing")` — route updates through socket for non-owners
 - `Hooks.on("preDeleteDrawing")` — protect IB notes from bulk deletion
 - `Hooks.on("updateDrawing")` — refresh sprites, connection lines, NotePreviewer and open VideoPlayer on change; also calls `updatePins()` when `hidden` changes
@@ -115,7 +114,7 @@ Seven note types in `drawing.flags['investigation-board'].type`:
 - **photo** — 225×290, polaroid layout
 - **index** — 600×400, default fontSize 9
 - **handout** — transparent background, image-only, resizable, `fillAlpha: 0.001`
-- **media** — 400×~296, two sub-modes: **audio** (cassette tape sprite) and **video** (video sprite). Sub-mode stored in `flags.mediaMode` (`"audio"` | `"video"`). Video notes set `pinColor: "none"` automatically (no pin/connections). Single-click drags/selects like any note; **double-click** (`_onClickLeft2`) opens `NotePreviewer` (audio, with a lo-fi playback toggle) or `VideoPlayer` (video) — there is no single-click-to-play affordance.
+- **media** — 400×~296, two sub-modes: **audio** (cassette tape sprite) and **video** (video sprite). Sub-mode stored in `flags.mediaMode` (`"audio"` | `"video"`), chosen at creation and never switched since 6.0.0: two toolbar buttons, "Create Audio Note" / "Create Video Note" (`createNote("media", {mediaMode})`); the edit dialog has no mode switch and shows only that mode's fields (`isVideoMedia`; the Effects tab is video-only). The lo-fi Tape Effect (`audioEffectEnabled`) works for both: audio notes have the toggle with their fields (on by default), video notes in the Effects tab under Sound (off by default; `VideoPlayer` routes the `<video>` through `applyTapeEffectToElement()`, i.e. the Music channel). Read it only through `tapeEffectOn(flags)` (`helpers.js`), which applies those per-mode defaults. The type stays `"media"` (Case Files, rendering and old notes rely on it). Read the mode only through `mediaModeOf(flags)` (`helpers.js`), never from which path is set: old notes may keep the other mode's path. Default label text: `mediaNoteDefaultText` (audio, "Audio Recording") / `videoNoteDefaultText` (video, "Video Recording"). Video notes set `pinColor: "none"` automatically (no pin/connections). Single-click drags/selects like any note; **double-click** (`_onClickLeft2`) opens `NotePreviewer` (audio, with a lo-fi playback toggle) or `VideoPlayer` (video) — there is no single-click-to-play affordance.
 - **pin** — 40×40, standalone pin with no background
 - **document** — 595×842 (A4-ish), parchment/paper background sprite, title rendered with `PIXI.Text`, body rendered with `PIXI.HTMLText` (preserves bold/italic/alignment from journal pages). Background key (`parchment` | `oldpaper` | `whitepaper`) stored in `flags.docBackground`; textures defined in `DOC_BACKGROUNDS` in `config.js`. Has pin. Does NOT use `tint`.
 
@@ -147,7 +146,7 @@ flags['investigation-board'] = {
   text: "note content",
   image: "path/to/image.webp",        // photo, handout, media
   audioPath: "path/to/audio.mp3",     // media/audio only
-  audioEffectEnabled: true,           // media/audio only — lo-fi tape effect
+  audioEffectEnabled: true,           // media — lo-fi tape effect; read via tapeEffectOn() (audio: default on, video: default off)
   mediaMode: "audio" | "video",       // media only — defaults to "audio"; derived from videoPath for legacy notes
   videoPath: "path/to/video.mp4",     // media/video only
   videoFormat: "crt",                 // media/video — key into VIDEO_FORMATS (cctv|crt|flatscreen|filmProjector|cellphone)
@@ -261,7 +260,7 @@ GM-side handler in `utils/socket-handler.js` processes the request and performs 
 
 `activeVideoBroadcasts` (`Map<drawingId, { gmUserId }>`) in `socket-handler.js` tracks active broadcasts; clients skip sync events for broadcasts they're already the GM of.
 
-**Socket actions handled by GM only** (non-GM clients ignore these). The GM handler validates every one of these before acting, since a malicious client could otherwise use the GM's own permissions to touch arbitrary drawings:
+**Socket actions handled by GM only** — by the active GM only (`game.users.activeGM`), or each online GM would create the same note again. The operations carry the option `ibSocket: true`, which keeps them out of that GM's undo history (see Board Layer → Undo). The GM handler validates every one of these before acting, since a malicious client could otherwise use the GM's own permissions to touch arbitrary drawings:
 - `createDrawing` / `createManyDrawings` — create note(s) on behalf of a player; **rejected** unless `createData.flags[MODULE_ID].type` is set (an IB note), and `type` is force-set to `"r"` server-side
 - `updateDrawing` — update a note on behalf of a player; the note must already be an IB note, and `updateData` is passed through `sanitizeSocketUpdateData()`, a whitelist (`x`, `y`, `rotation`, `shape.*`, `fillAlpha`, `flags.investigation-board.*`) — a player cannot use this path to flip `hidden`, `locked`, `ownership`, `author`, etc.
 - `deleteDrawing` — delete a note on behalf of a player; **rejected** unless the target already has IB flags (prevents a player-controlled socket message from deleting arbitrary drawings, e.g. GM map annotations, on any scene)
@@ -270,9 +269,9 @@ GM-side handler in `utils/socket-handler.js` processes the request and performs 
 
 **Collaborative helper functions** in `utils/socket-handler.js` — always prefer these over direct Foundry API calls:
 - `collaborativeUpdate(drawingId, updateData)` — update, auto-routing via socket if needed
-- `collaborativeCreate(createData, options)` — create single note
+- `collaborativeCreate(createData, options)` — create single note (directly for GMs and users with core `DRAWING_CREATE`, else through the GM)
 - `collaborativeCreateMany(createDataArray, options)` — bulk create
-- `collaborativeDelete(drawingId)` — delete with `{ ibDelete: true }` to bypass protection
+- `collaborativeDelete(drawingId, sceneId, options)` — delete with `{ ibDelete: true }` to bypass protection
 
 **Creation option flags** used to coordinate behavior across hooks:
 - `ibCreation: true` — injected by `collaborativeCreate`; signals a tool-initiated creation so `preCreateDrawing` skips clearing connections and suppressing auto-open
@@ -305,16 +304,21 @@ IB notes support GM hide/reveal via the right-click context menu (`document.hidd
 - The `updateDrawing` hook watches `changes.hidden !== undefined` to call `updatePins()` immediately when visibility is toggled.
 - **Attached pins follow their note** (`isInheritedHidden()` / `isBoardHidden()` in `connection-manager.js`): a `"pin"`-type note joined by yarn (either direction) to ordinary notes is hidden whenever all of those notes are hidden; chains of pins count as one group, and a pin with no ordinary neighbour keeps only its own flag. Derived at render time, never written to flags, so Case Files reveals and the Hide/Reveal menu need nothing extra. Used by `_canView`, `isVisible` (pins only), `_getTargetAlpha` and `updatePins()`; the cache is dropped in `requestGlobalRedraw()`/`updatePins()`, which also sets `refreshState` on placeables whose inherited state flipped. Connection lines with a board-hidden end are skipped for players and drawn at 0.4 alpha for the GM (a child `Graphics` of `connectionLinesContainer`).
 
-### Investigation Board Mode
+### Board Layer — `canvas/board-layer.js`, `canvas/board.js`
 
-Activated when Drawings control is selected (`renderSceneControls` hook). In active mode:
+Notes are still **Drawing documents** (no data migration), but since 6.0.0 they live on their own layer, `canvas.investigation` (`BoardLayer extends foundry.canvas.layers.DrawingsLayer`), with their own toolbar group. Players need no core permission (`DRAWING_CREATE` used to be required only because core hides the Drawings group without it).
 
-- IB notes: `eventMode = 'static'`, interactive
-- Non-IB drawings: `eventMode = 'none'`, non-interactive
-- Body gets `.investigation-board-mode` CSS class
+- **Registration** (`registerBoardLayer()`, `init`): `CONFIG.Canvas.layers.investigation = {layerClass: BoardLayer, group: "interface"}`; `CONFIG.Drawing.documentClass` is subclassed so its `layer` getter returns the board layer for notes (`flags[MODULE_ID].type`) — core creates/adds placeables through `document.layer`; `CONFIG.Canvas.layers.drawings.layerClass` is subclassed so `viewedDocuments()` skips notes. Both extend whatever class is configured at that moment. No compatibility work for modules that replace either class later.
+- **Helpers** (`board.js`, import-free): `BOARD_LAYER` (`"investigation"`, also the toolbar control name), `getBoardLayer()`, `isBoardActive()` (= `canvas.investigation.active`, replaces the old `InvestigationBoardState` / "IB mode"), `boardNotes()` (the layer's placeables; every one is a note). `canvas.drawings.placeables` no longer lists notes; `layer.get(id)` reads the scene collection, so `canvas.drawings.get(noteId)` would still work, but the code uses `getBoardLayer()?.get(id)`.
+- **Toolbar** (`BoardLayer.prepareSceneControls()`, visible to everyone, order 3.5 = right after Drawings, icon magnifying glass): `select` (the only selectable tool — **must be named `select`**: core starts box-select for a left-drag with that tool, and any other non-button tool would start drawing a core shape) + buttons: six note types, Batch Edit, Case Files (GM). `paletteClass = null`, `hud` → `null`, `deleteAll()` does nothing (no clear tool).
+- **Activation**: `_activate()`/`_deactivate()` add/remove the body class `investigation-board-mode` and reset connection mode/numbers. Pins, yarn, preview line and connection numbers are children of the board layer (inactive layer = `interactiveChildren: false`, so pins only react while the board is active). Note body cursor `grab` is set in `CustomDrawing._refreshState()`.
+- **Delete key** (`_onDeleteKey`): every selected, unlocked, not-dragged note is deleted for every user, like the right-click Delete (core would allow only the author/GM): one direct `deleteEmbeddedDocuments` for what the user owns, `collaborativeDelete` for the rest.
+- **Copy/paste**: `_getCopyableObjects` = all selected notes (core requires `DRAWING_CREATE`); `copyObjects` turns Cut into Copy for non-GMs; `pasteObjects` creates copies through `collaborativeCreateMany` (connections cleared, no auto-open, `pasteDrawing` hook still called). A GM's cut keeps core's behaviour; the cross-scene delete passes `preDeleteDrawing` via its `replacements` option.
+- **Undo**: core files every Drawing event on `canvas.drawings` (`canvas.getCollectionLayer("drawings")`). The Drawings layer subclass's `storeHistory` moves note events to the board layer's history: update/delete split by flags; create events carry only ids, so the entry is filed and the note ids are moved out in a microtask (documents are created synchronously right after). Events with `ibSocket` (GM acting for a player) are dropped. The board layer's `_onUndoCreate`/`_onUndoDelete` go through `collaborativeDelete`/`collaborativeCreateMany` (keepId) so players can undo. A player's update rerouted in `preUpdateDrawing` is never recorded (history is written from the server response). **Unverified in a live client.**
+- **Not handled**: the v14 Placeables sidebar tab lists notes among drawings and acts through `canvas.drawings`; selecting a note there probably does nothing. Accepted.
 
 **Cursor behaviour:**
-- Note body → `grab` (set via `drawing.cursor` in `refreshDrawingsInteractivity`)
+- Note body → `grab` (set in `CustomDrawing._refreshState()` while `isInteractable`)
 - Pin sprite → `pointer` (set in `updatePins()` in `connection-manager.js`)
 - Rotation / scale handles → `pointer` (set in `_applyHandleVisibility()`)
 
@@ -331,7 +335,7 @@ _getTargetAlpha()          // returns 0.4 for GM when document.hidden; delegates
 
 > **`DrawingDocument` has no `ownership` field.** Foundry v14's `BaseDrawing.defineSchema()` (checked directly against the installed core) has no `ownership` schema field — a `Drawing` document's permission model is `metadata.permissions.delete: "OWNER"` plus the `author` field, evaluated through core's default `testUserPermission`, combined with the `_canControl`/`_canDrag`/`_canView` overrides above. Create payloads used to set `ownership: { default: 3 }`, which Foundry's DataModel silently dropped on every create — it never had any effect, and has been removed from all create payloads (`creation-utils.js`). Don't re-add it; if per-note ownership is ever actually needed, it isn't achievable via the `ownership` key on a `Drawing`.
 >
-> **Who can delete a note is intentionally permissive.** `_canControl` returns `true` for every user on every IB note, so any player who selects a note and presses Delete can hard-delete it via core Foundry's own UI — the `preDeleteDrawing` bulk-deletion guard only blocks *unselected* bulk operations (see Bulk Deletion Protection below), not a deliberate single-note delete by whoever has it selected. This is the current accepted permission model, not a bug: everyone can create, edit, and delete every note. If that ever needs to change (e.g. GM + author-only delete), it requires a real capability check in `preDeleteDrawing`, not a schema/ownership fix.
+> **Who can delete a note is intentionally permissive.** Everyone can create, edit and delete every note: the right-click Delete and the Delete key (`BoardLayer._onDeleteKey`) both go through `collaborativeDelete` for notes the user doesn't own. (Core's own Delete key only deletes documents where `canUserModify(user, "delete")` — GM or author — which is why the board layer overrides it.) The `preDeleteDrawing` guard only blocks *unselected* bulk operations such as "Clear all drawings" (see Bulk Deletion Protection below). If that ever needs to change (e.g. GM + author-only delete), it requires a real capability check, not a schema/ownership fix.
 
 ### Selection Controls and Scaling
 
@@ -365,7 +369,7 @@ const fontSize = (settingsWidth / 200) * baseFontSize * fontBoost;
 
 Right-clicking a pin-only note (type `"pin"`) shows a context menu with:
 
-- **Convert to…** — five options: Sticky Note, Photo Note, Index Card, Handout Note, Media Note (no Document Note — see UI/UX gap below)
+- **Convert to…** — five options: Sticky Note, Photo Note, Index Card, Handout Note, Audio Note (no Video Note: video notes have no pin, so the yarn would lose its anchor; no Document Note)
 
 The pin sprite (which lives in `pinsContainer` as a PIXI sibling, not a child of the Drawing) intercepts all pointer events. The `pointerdown` listener checks `event.button === 2 && noteData?.type === "pin"` to forward right-clicks to `drawing._showContextMenu(event)`. Other note types fall through to `onPinPointerDown` (connection mode).
 
@@ -403,19 +407,17 @@ const DrawingDocument = foundry.documents.DrawingDocument;
 const BasePlaceableHUD = foundry.applications.hud.BasePlaceableHUD;
 ```
 
+### Window palette: `ib-app`
+
+Every module window has the class `ib-app` (in `DEFAULT_OPTIONS.classes`; `CustomDrawingSheet` adds it on top of core's). The top of `styles/style.css` defines its palette (`--ib-paper`, `--ib-panel`, `--ib-edge`, `--ib-ink`, `--ib-muted`, `--ib-faint`, `--ib-accent`, `--ib-accent-strong`, `--ib-on-accent`, `--ib-font`), with a light set and a dark set under Foundry's dark theme, and sets the window background, text color and font from it. Systems restyle windows (City of Mist: purple uppercase `form button`, its own button font), so dialog CSS uses these variables, never hard-coded greys or text colors that rely on the theme. Base rules for buttons and options are wrapped in `:where()` so any dialog rule written later wins. The video player stays a dark screen in both themes; the note previewer keeps its transparent background.
+
+### Handlebars helpers: two arguments at most
+
+Systems and modules replace Foundry's global helpers: City of Mist registers `or`/`and` as `(a, b) => …`, so `(or a b c)` silently ignores `c` (the media note preview rendered empty in CoM worlds). In templates, use `or`/`and` with two arguments only; compute anything longer in `_prepareContext` (e.g. `showImagePreview`, `showTextFields`).
+
 ### Scene Tool Buttons
 
-Added to `controls.drawings.tools` in `getSceneControlButtons` hook with `button: true` and `onChange` callback. Tools visible only when Drawing Tools control is active.
-
-```javascript
-controls.drawings.tools.createStickyNote = {
-  name: "createStickyNote",
-  title: "Create Sticky Note",
-  icon: "fas fa-sticky-note",
-  onChange: () => createNote("sticky"),
-  button: true
-};
-```
+Defined in `BoardLayer.prepareSceneControls()` (not the `getSceneControlButtons` hook). Every tool but `select` is `button: true` with an `onChange` callback (see the user's note: `onChange`, not `onClick`).
 
 ### Custom Sheet Registration
 
@@ -443,7 +445,7 @@ flags: { core: { sheetClass: "investigation-board.CustomDrawingSheet" } }
 
 ### Bulk Deletion Protection
 
-`preDeleteDrawing` hook returns `false` for IB notes unless `options.ibDelete` is set or the placeable is currently controlled (selected). This prevents "Clear All Drawings" from deleting IB notes.
+`preDeleteDrawing` hook returns `false` for IB notes unless `options.ibDelete` is set (menus, Delete key, undo), `options.replacements` is set (core GM cut & paste across scenes), or the placeable is currently controlled (selected). This prevents "Clear All Drawings" (which works on the whole Drawing collection, notes included) from deleting IB notes.
 
 ### creation-utils.js helpers
 
@@ -455,7 +457,6 @@ Key exported functions beyond `createNote`:
 - `getRandomVideoImage()` — synchronous; picks a random entry from `VIDEO_IMAGES` and returns the full asset path.
 - `getNoteDimensions(noteType)` — single source of truth for a note type's default `{width, height}` (settings-backed for sticky/photo/index/handout; fixed for media/pin/document). Also used by `onCanvasRightClick()` in `connection-manager.js`.
 - `buildNoteCreateData({x, y, width, height, fillColor, fillAlpha, flags})` — assembles the Drawing creation payload skeleton (author, shape, invisible stroke, lock state, flag wrapping) shared by every create-a-note helper.
-- `postCreateFixup(created)` — the shared "force new note interactive 250ms after creation while in IB mode" logic.
 - `swapNoteFrame(drawingDoc)` — swaps a photo note to a handout or back **in place** (same id: connections, link, stamp, `revealId` stay). See Frames below.
 
 ### Frames: photo ↔ handout (issues #58, #60)
@@ -585,7 +586,7 @@ Module UI uses `data-ib-tip="…"` (HTML allowed, cleaned), never core's `data-t
 
 Three entry points all call `_uploadImageHandout(file, prefix)` then `createHandoutNoteFromImage(path)`:
 
-1. **Clipboard paste** — `paste` event on `document`; fires when IB mode is active and focus is not in an input/textarea
+1. **Clipboard paste** — `paste` event on `document`; fires when the board layer is active (`isBoardActive()`) and focus is not in an input/textarea
 2. **File drag-and-drop** — `dragover`/`drop` on the `#board` canvas element; handles actual image files (WhatsApp, desktop, Google Images)
 3. **URL drag-and-drop** — same `drop` handler, fallback path; fetches the URL, converts to `File`, then uploads. Only triggers when the URL ends with a known image extension (`/\.(png|jpe?g|gif|webp|avif|svg|bmp|tiff?)(\?.*)?$/i`).
 
@@ -616,7 +617,8 @@ The settings config page shows:
 
 **Advanced**
 - `characterNameKey` — dot-path for actor name in photo notes (default: `prototypeToken.name`)
-- `showSetupWarning` — GM permission check on ready
+
+The "Configure Player Permissions" menu (`SetupWarningDialog`) only toggles the optional `FILES_BROWSE` / `FILES_UPLOAD` for player roles; it no longer opens by itself (6.0.0 dropped `DRAWING_CREATE`, the first-run grant and the `showSetupWarning`/`setupInitialized` settings). The module never takes `DRAWING_CREATE` away from worlds that granted it.
 
 Section headers are injected as `<h3 class="ib-settings-header">` elements via a `renderSettingsConfig` hook at the bottom of `registerSettings`.
 
@@ -628,7 +630,7 @@ Manages: `font`, `baseFontSize`, `defaultNoteColor` (client), `defaultInkColor` 
 
 ### Note Defaults dialog (`NoteDefaultsDialog`)
 
-Manages: `stickyNoteWidth`, `photoNoteWidth`, `indexNoteWidth`, `handoutNoteWidth`, `handoutNoteHeight`, `stickyNoteDefaultText`, `photoNoteDefaultText`, `indexNoteDefaultText`, `mediaNoteDefaultText`. All registered with `config: false`. Template (`templates/note-defaults-dialog.html`) has two fieldsets: Note Dimensions and Default Text.
+Manages: `stickyNoteWidth`, `photoNoteWidth`, `indexNoteWidth`, `handoutNoteWidth`, `handoutNoteHeight`, `stickyNoteDefaultText`, `photoNoteDefaultText`, `indexNoteDefaultText`, `mediaNoteDefaultText` (audio notes), `videoNoteDefaultText`. All registered with `config: false`. Template (`templates/note-defaults-dialog.html`) has two fieldsets: Note Dimensions and Default Text.
 
 ### Hidden / internal settings
 - `pinColor` — `"random"` | `"none"`, managed via Appearance dialog
@@ -735,7 +737,7 @@ v14 consolidated all folder context hooks into a single `getFolderContextOptions
 
 ### Tool activation
 
-`ui.controls.activate({ control: "drawings", tool: "select" })` — use the method, not direct property assignment.
+`ui.controls.activate({ control: BOARD_LAYER, tool: "select" })` — use the method, not direct property assignment.
 
 ### `Color extends Number` — never store as flag value
 
@@ -767,12 +769,12 @@ The same applies to any `Color` value you want to persist. Use `.css` (CSS hex s
 
 ## Known Limitations
 
-- GM must be online for players to edit notes (socket routing)
+- GM must be online for players to edit notes (socket routing), and to create them unless the player has core `DRAWING_CREATE`
 - Connection lines are one-directional (stored in source note only)
 - Pins are repositioned globally on every redraw (mitigated by `requestGlobalRedraw()` coalescing bursts into one pass, but a single move/drag still triggers one full pin+line rebuild across every note on the scene — fine at normal board sizes, a potential cost on very large boards)
-- Notes can only be edited/moved in drawing mode
+- Notes can only be selected/moved while the Investigation Board toolbar group is active (drawing tools can't grab notes, board tools can't grab drawings)
 - **Video broadcast state is memory-only on the GM client** (`activeVideoBroadcasts` in `socket-handler.js`). A GM reload/crash mid-broadcast loses that state: players keep synced windows, but the context menu shows "Open for All" again (GM-side desync), and a late-joining player never receives the `openVideoPlayer` event for an already-running broadcast. Accepted; not persisted to a scene/world flag.
-- **Image Popout → "Create Handout Note" is GM-only**, while every other creation entry point (paste, drag-drop, scene tools) is gated on `DRAWING_CREATE` instead of `isGM`. Inconsistent, but left as-is — not a deliberate design decision, just not worth the churn to align.
+- **Image Popout → "Create Handout Note" is GM-only**, while every other creation entry point (paste, drag-drop, scene tools) is open to everyone while the board is active. Inconsistent, but left as-is — not a deliberate design decision, just not worth the churn to align.
 - **No i18n** — no `lang/` folder, every user-facing string is hardcoded in JS/Handlebars. A real gap for community translation, but out of scope as a large, separate undertaking.
 - **`_showContextMenu` in `custom-drawing.js` is a ~600-line imperative-DOM method** with real duplication (menu-item/separator construction, the two near-identical outside-click-to-close handlers, the linked-object "Open" block and Remove-Connections block each appearing once in the pin branch and once in the normal-note branch). Left unrefactored: it's the single largest interactive surface in the module (pins, stamps, connections, convert-to, linked objects, media broadcast controls) and there is no way to load a live Foundry instance in this environment to click through the result — a structural refactor here without the ability to visually verify every submenu is a bad risk/reward trade. Refactor this with a live Foundry client attached, not blind.
 - New `PIXI.TextStyle`/`HTMLTextStyle` objects are constructed on every sprite refresh rather than cached/mutated in place — cheap in practice, left as-is.

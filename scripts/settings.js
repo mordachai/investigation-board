@@ -4,17 +4,12 @@ import { NoteDefaultsDialog } from "./apps/note-defaults-dialog.js";
 import { AppearanceDialog } from "./apps/appearance-dialog.js";
 import { SetupWarningDialog } from "./apps/setup-warning.js";
 import { refreshCaseUI } from "./utils/case-files.js";
+import { boardNotes } from "./canvas/board.js";
 
 export const registerSettings = function() {
 
   const refreshAllDrawings = () => {
-    if (canvas.drawings) {
-      canvas.drawings.placeables.forEach(drawing => {
-        if (drawing.document.flags[MODULE_ID]) {
-          drawing.refresh();
-        }
-      });
-    }
+    boardNotes().forEach(note => note.refresh());
   };
 
   // -------------------------------------------------------------------------
@@ -32,7 +27,7 @@ export const registerSettings = function() {
   game.settings.registerMenu(MODULE_ID, "playerSetup", {
     name: "Player Setup",
     label: "Configure Player Permissions",
-    hint: "Choose what players can do with the board (drawing tools, file browse/upload) without opening World Permissions.",
+    hint: "Let players browse or upload files (optional; the board itself needs no permissions).",
     icon: "fas fa-user-lock",
     type: SetupWarningDialog,
     restricted: true
@@ -141,11 +136,7 @@ export const registerSettings = function() {
     config: false,
     type: String,
     default: "random",
-    onChange: () => {
-      if (canvas.drawings) {
-        canvas.drawings.placeables.forEach(drawing => drawing.refresh());
-      }
-    }
+    onChange: refreshAllDrawings
   });
 
   game.settings.register(MODULE_ID, "pinImagesFolder", {
@@ -301,23 +292,6 @@ export const registerSettings = function() {
     default: {}
   });
 
-  // True once the recommended player permissions were auto-applied on first run.
-  game.settings.register(MODULE_ID, "setupInitialized", {
-    scope: "world",
-    config: false,
-    type: Boolean,
-    default: false
-  });
-
-  game.settings.register(MODULE_ID, "showSetupWarning", {
-    name: "Show Setup Warning",
-    hint: "Whether to show the setup warning for GMs about player permissions.",
-    scope: "world",
-    config: true,
-    type: Boolean,
-    default: true
-  });
-
   // -------------------------------------------------------------------------
   // Hidden — managed via the Note Defaults dialog
   // -------------------------------------------------------------------------
@@ -391,11 +365,19 @@ export const registerSettings = function() {
   });
 
   game.settings.register(MODULE_ID, "mediaNoteDefaultText", {
-    name: "Default Media Note Text",
+    name: "Default Audio Note Text",
     scope: "world",
     config: false,
     type: String,
     default: "Audio Recording"
+  });
+
+  game.settings.register(MODULE_ID, "videoNoteDefaultText", {
+    name: "Default Video Note Text",
+    scope: "world",
+    config: false,
+    type: String,
+    default: "Video Recording"
   });
 
   // -------------------------------------------------------------------------
