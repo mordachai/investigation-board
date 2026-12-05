@@ -75,7 +75,7 @@
   {{/if}}
 
   {{!-- TEXT + APPEARANCE — sticky, photo, index only --}}
-  {{#unless (or (eq noteType "handout") (eq noteType "media") (eq noteType "pin") (eq noteType "document"))}}
+  {{#if showTextFields}}
     <div class="form-group">
       <label for="text">Note Text:</label>
       <textarea name="text" rows="4" placeholder="Enter note text...">{{text}}</textarea>
@@ -150,7 +150,7 @@
       </div>
       {{/if}}
     </div>
-  {{/unless}}
+  {{/if}}
 
   {{!-- Pin selector for types without a font row (pin-only and handout only — media uses its own tab) --}}
   {{#if (and showPinSelector (or (eq noteType "pin") (eq noteType "handout")))}}

@@ -91,6 +91,7 @@ export class CustomDrawingSheet extends DrawingConfig {
 
     // Merge custom data into context
     context.noteType = customData.noteType;
+    context.showTextFields = customData.showTextFields;
     context.text = customData.text;
     context.image = customData.image;
     context.audioPath = customData.audioPath;
@@ -195,6 +196,9 @@ export class CustomDrawingSheet extends DrawingConfig {
     const data = {
       document: this.document,
       noteType: noteType,
+      // Computed here, not with (or …) in the template: some systems (City of Mist)
+      // replace the global `or` helper with one that reads only two arguments.
+      showTextFields: ["sticky", "photo", "index"].includes(noteType),
       text: ibFlags.text ?? '',
       audioPath: ibFlags.audioPath || '',
       audioEffectEnabled: ibFlags.audioEffectEnabled !== false,

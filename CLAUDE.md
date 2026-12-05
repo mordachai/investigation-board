@@ -403,6 +403,10 @@ const DrawingDocument = foundry.documents.DrawingDocument;
 const BasePlaceableHUD = foundry.applications.hud.BasePlaceableHUD;
 ```
 
+### Handlebars helpers: two arguments at most
+
+Systems and modules replace Foundry's global helpers: City of Mist registers `or`/`and` as `(a, b) => …`, so `(or a b c)` silently ignores `c` (the media note preview rendered empty in CoM worlds). In templates, use `or`/`and` with two arguments only; compute anything longer in `_prepareContext` (e.g. `showImagePreview`, `showTextFields`).
+
 ### Scene Tool Buttons
 
 Added to `controls.drawings.tools` in `getSceneControlButtons` hook with `button: true` and `onChange` callback. Tools visible only when Drawing Tools control is active.

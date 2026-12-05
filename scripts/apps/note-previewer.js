@@ -88,6 +88,9 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
       fontClass: fontClass,
       previewFontSize: (noteData?.fontSize || game.settings.get(MODULE_ID, "baseFontSize")) * 2.5 * fontBoost,
       showSeparateText: showSeparateText,
+      // Computed here, not with (or …) in the template: some systems (City of Mist)
+      // replace the global `or` helper with one that reads only two arguments.
+      showImagePreview: ["photo", "handout", "media"].includes(noteType),
       tint: noteData?.tint || "#ffffff",
       textColor: resolveInk(noteData?.textColor),
       isVideoDisplay: isVideoDisplay,
