@@ -292,12 +292,72 @@ function makeDrawingsLayer(Base) {
 }
 
 /**
+ * The Placeables sidebar's Drawing tab, split by layer. The sidebar builds one tab per
+ * layer from the layer's document type, so the Drawings tab and the Investigation Board
+ * tab are both this class, both reading `canvas.drawings` and listing every drawing.
+ * Here the board's tab lists only notes and works on the board layer (selection, Hide/Show
+ * and Lock on the selected notes), and the Drawings tab lists no notes.
+ * @param {typeof foundry.applications.sidebar.tabs.DrawingTab} Base  The configured tab class.
+ */
+function makeDrawingTab(Base) {
+  return class DrawingTabByLayer extends Base {
+    /** @inheritDoc */
+    _initializeApplicationOptions(options) {
+      const appOptions = super._initializeApplicationOptions(options);
+      // The directory creates the tab for the layer it has selected at that moment.
+      if (options.directory?.tabGroups?.sheet === BOARD_LAYER) {
+        appOptions.ibBoard = true;
+        // Core would give both tabs the id "drawings-tab".
+        appOptions.uniqueId = `${BOARD_LAYER}-tab${options.directory.isPopout ? "-popout" : ""}`;
+        appOptions.classes.push(`${BOARD_LAYER}-tab`);
+      }
+      return appOptions;
+    }
+
+    /** Lists the board's notes (true) or the other drawings (false). */
+    get isBoardTab() {
+      return this.options.ibBoard === true;
+    }
+
+    /** @override */
+    get layer() {
+      return this.isBoardTab ? getBoardLayer() : super.layer;
+    }
+
+    /** @inheritDoc */
+    async _prepareDirectoryContext(context, options) {
+      context = await super._prepareDirectoryContext(context, options);
+      const board = this.isBoardTab;
+      const keep = entry => isNoteDocument(canvas.scene?.drawings.get(entry.id)) === board;
+      context.entries = context.entries.filter(keep);
+      context.groups = context.groups
+        .map(group => ({ ...group, entries: group.entries.filter(keep) }))
+        .filter(group => group.entries.length);
+      return context;
+    }
+
+    /**
+     * A note that isn't selected would be refused by the bulk-deletion guard
+     * (preDeleteDrawing); deleting it from its own row is deliberate.
+     * @inheritDoc
+     */
+    async _onDeleteEntry(event, target) {
+      const doc = this._getPlaceableFromElement(target);
+      if (!this.isBoardTab || !doc || doc.object?.controlled) return super._onDeleteEntry(event, target);
+      return doc.deleteDialog({}, { ibDelete: true });
+    }
+  };
+}
+
+/**
  * Put notes on their own layer. Called in `init`, before any document or layer exists.
  * Both classes extend whatever is configured at that moment.
  */
 export function registerBoardLayer() {
   CONFIG.Canvas.layers[BOARD_LAYER] = { layerClass: BoardLayer, group: "interface" };
   CONFIG.Canvas.layers.drawings.layerClass = makeDrawingsLayer(CONFIG.Canvas.layers.drawings.layerClass);
+  const sidebar = CONFIG.Drawing.sidebar;
+  if (sidebar?.applicationClass) sidebar.applicationClass = makeDrawingTab(sidebar.applicationClass);
 
   const BaseDocument = CONFIG.Drawing.documentClass;
   CONFIG.Drawing.documentClass = class BoardDrawingDocument extends BaseDocument {

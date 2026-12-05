@@ -29,6 +29,8 @@ Notes no longer live in the Drawing Tools. They have their own **Investigation B
 - **Copy / paste** (Ctrl+C / Ctrl+V) works for players too. Cut (Ctrl+X) is GM-only; for players it copies.
 - **Ctrl+Z** on the board undoes note changes; Ctrl+Z in the Drawing Tools no longer touches notes.
 - **Audio and video notes are separate**: the toolbar has a *Create Audio Note* (cassette) and a *Create Video Note* (VHS) button, replacing the Media Note with its audio/video switch. Existing media notes keep their mode.
+- **Video notes can use the Tape Effect** (Effects tab → Sound, off by default).
+- The **Placeables sidebar** has a board tab listing only notes: select, Hide/Show, Lock and Delete work there. The Drawings tab no longer lists notes.
 
 ## NEW FEATURE >> Clue Journal (GM) >> [Check YouTube Video](https://youtu.be/67_GnZ-NBzs)
 

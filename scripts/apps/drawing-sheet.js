@@ -724,11 +724,10 @@ export class CustomDrawingSheet extends DrawingConfig {
               if (data.videoPath !== undefined) {
                 updates[`flags.${MODULE_ID}.videoPath`] = data.videoPath;
               }
-              updates[`flags.${MODULE_ID}.audioEffectEnabled`] =
-                !!data.audioEffectEnabled;
               updates[`flags.${MODULE_ID}.videoFormat`] =
                 data.videoFormat || 'crt';
               updates[`flags.${MODULE_ID}.videoEffects`] = {
+                tapeEffect: !!data['videoEffects.tapeEffect'],   // not audioEffectEnabled: see tapeEffectOn()
                 rollingShutter: !!data['videoEffects.rollingShutter'],
                 mechanicalSound: !!data['videoEffects.mechanicalSound'],
                 trackingGlitch: !!data['videoEffects.trackingGlitch'],

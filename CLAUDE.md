@@ -146,11 +146,14 @@ flags['investigation-board'] = {
   text: "note content",
   image: "path/to/image.webp",        // photo, handout, media
   audioPath: "path/to/audio.mp3",     // media/audio only
-  audioEffectEnabled: true,           // media — lo-fi tape effect; read via tapeEffectOn() (audio: default on, video: default off)
+  audioEffectEnabled: true,           // media/audio only — lo-fi tape effect, default on; read via tapeEffectOn()
+                                      // (video notes use videoEffects.tapeEffect: notes switched to video
+                                      //  before 6.0.0 still carry a stale audioEffectEnabled)
   mediaMode: "audio" | "video",       // media only — defaults to "audio"; derived from videoPath for legacy notes
   videoPath: "path/to/video.mp4",     // media/video only
   videoFormat: "crt",                 // media/video — key into VIDEO_FORMATS (cctv|crt|flatscreen|filmProjector|cellphone)
   videoEffects: {                     // media/video — per-note effect overrides
+    tapeEffect: false,                // lo-fi tape effect on the video's sound (Effects tab → Sound), default off
     rollingShutter: false,
     mechanicalSound: true,
     trackingGlitch: false,
@@ -315,7 +318,7 @@ Notes are still **Drawing documents** (no data migration), but since 6.0.0 they 
 - **Delete key** (`_onDeleteKey`): every selected, unlocked, not-dragged note is deleted for every user, like the right-click Delete (core would allow only the author/GM): one direct `deleteEmbeddedDocuments` for what the user owns, `collaborativeDelete` for the rest.
 - **Copy/paste**: `_getCopyableObjects` = all selected notes (core requires `DRAWING_CREATE`); `copyObjects` turns Cut into Copy for non-GMs; `pasteObjects` creates copies through `collaborativeCreateMany` (connections cleared, no auto-open, `pasteDrawing` hook still called). A GM's cut keeps core's behaviour; the cross-scene delete passes `preDeleteDrawing` via its `replacements` option.
 - **Undo**: core files every Drawing event on `canvas.drawings` (`canvas.getCollectionLayer("drawings")`). The Drawings layer subclass's `storeHistory` moves note events to the board layer's history: update/delete split by flags; create events carry only ids, so the entry is filed and the note ids are moved out in a microtask (documents are created synchronously right after). Events with `ibSocket` (GM acting for a player) are dropped. The board layer's `_onUndoCreate`/`_onUndoDelete` go through `collaborativeDelete`/`collaborativeCreateMany` (keepId) so players can undo. A player's update rerouted in `preUpdateDrawing` is never recorded (history is written from the server response). **Unverified in a live client.**
-- **Not handled**: the v14 Placeables sidebar tab lists notes among drawings and acts through `canvas.drawings`; selecting a note there probably does nothing. Accepted.
+- **Placeables sidebar** (v14 core, `PlaceableDirectory`): it makes one tab per layer from `CONFIG[documentName].sidebar.applicationClass`, so the Drawings tab and the board's tab (magnifying glass) are the same `DrawingTab` class, both reading `canvas.drawings`. `registerBoardLayer()` replaces that class with `makeDrawingTab()`'s subclass: the tab created while the directory's selected tab is `"investigation"` gets `options.ibBoard`, its own id (`investigation-tab`, core would give both `drawings-tab`), `layer` → the board layer, and lists only notes; the Drawings tab lists no notes. With `layer` right, core's Hide/Show and Lock/Unlock (which act on `layer.controlled` when the row is selected) work on notes. Delete from an unselected note's row passes `ibDelete` (the bulk-deletion guard would refuse it). Hide/Show is the same plain `hidden` update as the note menu's Hide/Reveal; Case Files only follows it like any other note visibility change.
 
 **Cursor behaviour:**
 - Note body → `grab` (set in `CustomDrawing._refreshState()` while `isInteractable`)

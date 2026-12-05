@@ -16,14 +16,16 @@ export function mediaModeOf(flags) {
 }
 
 /**
- * Whether a media note plays through the lo-fi tape effect (flag `audioEffectEnabled`).
- * Audio notes: on unless switched off. Video notes: off unless switched on, so a
- * video keeps its own sound by default.
+ * Whether a media note plays through the lo-fi tape effect.
+ * Audio notes: flag `audioEffectEnabled`, on unless switched off.
+ * Video notes: `videoEffects.tapeEffect`, off unless switched on, so a video keeps its
+ * own sound. A video note never reads `audioEffectEnabled`: notes switched from audio
+ * to video before 6.0.0 still carry it, usually true.
  * @param {object} flags  flags[MODULE_ID] of a media note
  */
 export function tapeEffectOn(flags) {
   return mediaModeOf(flags) === "video"
-    ? flags?.audioEffectEnabled === true
+    ? flags?.videoEffects?.tapeEffect === true
     : flags?.audioEffectEnabled !== false;
 }
 
