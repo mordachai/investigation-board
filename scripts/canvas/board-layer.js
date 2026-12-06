@@ -2,7 +2,7 @@ import { MODULE_ID } from "../config.js";
 import { BOARD_LAYER, getBoardLayer } from "./board.js";
 import { resetPinConnectionState, clearConnectionNumbers, requestGlobalRedraw } from "./connection-manager.js";
 import { collaborativeCreateMany, collaborativeDelete } from "../utils/socket-handler.js";
-import { createNote } from "../utils/creation-utils.js";
+import { createNote, openNoteFilePicker } from "../utils/creation-utils.js";
 import { BatchEditDialog } from "../apps/batch-edit-dialog.js";
 import { CaseFiles } from "../apps/case-files.js";
 
@@ -83,6 +83,9 @@ export class BoardLayer extends DrawingsLayer {
       createAudioNote: button(6, "Create Audio Note", "fas fa-cassette-tape", () => createNote("media")),
       createVideoNote: button(7, "Create Video Note", "fas fa-film", () => createNote("media", { mediaMode: "video" })),
       createPinOnly: button(8, "Create Pin Only", "fas fa-thumbtack", () => createNote("pin")),
+      // Browsing needs FILES_BROWSE; without it the picker can't list anything.
+      notesFromFiles: button(8.5, "Notes from Files", "fa-solid fa-folder-open", () => openNoteFilePicker(),
+        { visible: game.user.isGM || game.user.can("FILES_BROWSE") }),
       batchEditNotes: button(9, "Batch Edit Notes", "fas fa-layer-group", () => new BatchEditDialog().render(true)),
       caseFiles: button(10, "Case Files", "fa-solid fa-box-archive", () => CaseFiles.open(), { visible: game.user.isGM })
     };

@@ -502,6 +502,78 @@ export async function createMediaNoteFromSound(sound, { x: dropX = null, y: drop
 }
 
 /**
+ * Creates an audio or video note playing a media file, centred on the drop point
+ * (or the view centre). Used for video journal pages and files dragged from the
+ * FilePicker. Case Files registers it like any other media note.
+ * @param {string} path               The media file
+ * @param {"audio"|"video"} mode
+ * @param {object} [options]
+ * @param {string} [options.label]    Note text (defaults to the file name)
+ * @param {string} [options.linkedObject]
+ */
+export async function createMediaNoteFromFile(path, mode, { x: dropX = null, y: dropY = null, label = null, linkedObject = "" } = {}) {
+  if (!canvas.scene) {
+    ui.notifications.error("Cannot create note: No active scene.");
+    return;
+  }
+
+  const video = mode === "video";
+  const { width, height: audioH } = getNoteDimensions("media");
+  const height = video ? Math.round(width * 0.571) : audioH;
+  const sceneScale = getEffectiveScale();
+  const viewCenter = canvas.stage.pivot;
+  const name = label || decodeURIComponent(path.split("/").pop().split("?")[0]).replace(/\.[^.]+$/, "");
+
+  const created = await collaborativeCreate(buildNoteCreateData({
+    x: (dropX ?? viewCenter.x) - (width * sceneScale) / 2,
+    y: (dropY ?? viewCenter.y) - (height * sceneScale) / 2,
+    width, height,
+    fillColor: "#000000",
+    fillAlpha: 0.001,
+    flags: {
+      type: "media",
+      text: name,
+      mediaMode: mode,
+      image: video ? getRandomVideoImage() : getRandomCassetteImage(),
+      [video ? "videoPath" : "audioPath"]: path,
+      ...(video ? { pinColor: "none", videoFormat: "crt" } : {}),
+      textColor: getDefaultInk(),
+      linkedObject,
+    },
+  }), { skipAutoOpen: true });
+  return created?.[0];
+}
+
+/**
+ * A note from any media file: image → handout, video → video note, audio → audio
+ * note. Used by FilePicker drops and the toolbar's "Notes from Files" picker.
+ * @returns {Promise|false} false when the file is none of those (nothing is created)
+ */
+export function createNoteFromFile(src, at = {}) {
+  const { VideoHelper, ImageHelper } = foundry.helpers.media;
+  // Video before audio: .webm counts as both.
+  if (VideoHelper.hasVideoExtension(src)) return createMediaNoteFromFile(src, "video", at);
+  if (foundry.audio.AudioHelper.hasAudioExtension(src)) return createMediaNoteFromFile(src, "audio", at);
+  if (ImageHelper.hasImageExtension(src)) return createHandoutNoteFromImage(src, at);
+  return false;
+}
+
+/**
+ * Opens a FilePicker: the chosen file becomes a note at the view centre, and files
+ * dragged from the open picker onto the board become notes where they're dropped.
+ */
+export function openNoteFilePicker() {
+  const FilePicker = foundry.applications.apps.FilePicker.implementation;
+  new FilePicker({
+    type: "any",
+    callback: path => {
+      const made = createNoteFromFile(path);
+      if (made === false) ui.notifications.warn("Investigation Board: only image, video and audio files can become notes.");
+    },
+  }).render(true);
+}
+
+/**
  * Creates a Photo Note from an Item document.
  * @param {Item} item - The Item document to use
  */
@@ -862,7 +934,7 @@ export async function createHandoutNoteFromImage(imagePath, { x: dropX = null, y
  * can trim/adjust the text before saving.
  * @param {JournalEntryPage} page
  */
-export async function createTextIndexFromPage(page) {
+export async function createTextIndexFromPage(page, { x: dropX = null, y: dropY = null } = {}) {
   const scene = canvas.scene;
   if (!scene) { ui.notifications.error("Cannot create note: No active scene."); return; }
 
@@ -874,8 +946,8 @@ export async function createTextIndexFromPage(page) {
   const viewCenter = canvas.stage.pivot;
 
   const created = await collaborativeCreate(buildNoteCreateData({
-    x: viewCenter.x - (indexW * sceneScale) / 2,
-    y: viewCenter.y - (indexH * sceneScale) / 2,
+    x: (dropX ?? viewCenter.x) - (indexW * sceneScale) / 2,
+    y: (dropY ?? viewCenter.y) - (indexH * sceneScale) / 2,
     width: indexW, height: indexH,
     fillColor: "#ffffff",
     fillAlpha: 1,

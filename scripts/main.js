@@ -33,6 +33,8 @@ import {
   createTextIndexFromPage,
   createDocNoteFromPage,
   createMediaNoteFromSound,
+  createMediaNoteFromFile,
+  createNoteFromFile,
   createHandoutNoteFromImage,
   createNoteFromEntry,
   importFolderAsNotes,
@@ -115,9 +117,19 @@ async function _createNoteFromDrop(data, event) {
 
 async function _createNoteFromPage(page, at) {
   if (page.type === "image") return createHandoutNoteFromPage(page, at);
-  if (page.type === "text") return createTextIndexFromPage(page);
-  ui.notifications.warn("Investigation Board: only image and text pages can become notes.");
+  if (page.type === "text") return createTextIndexFromPage(page, at);
+  if (page.type === "video") {
+    // The video player is a plain <video>: a YouTube page has no file to play.
+    if (!page.src || !foundry.helpers.media.VideoHelper.hasVideoExtension(page.src)) {
+      return ui.notifications.warn("Investigation Board: only video files can become video notes, not YouTube links.");
+    }
+    return createMediaNoteFromFile(page.src, "video", {
+      ...at, label: page.name, linkedObject: `@UUID[${page.uuid}]{${page.name}}`,
+    });
+  }
+  ui.notifications.warn("Investigation Board: only image, text and video pages can become notes.");
 }
+
 
 // Actor dropped onto a photo note: confirm, then take over its photo, name and link.
 // A note showing "???" stays "???" — dropping an actor only puts a face to it.
@@ -160,6 +172,19 @@ Hooks.on("dropCanvasData", (canvas, data, event) => {
   if ([MAP_REGION_DRAG, MAP_SCENE_DRAG, ALT_MAP_DRAG].includes(data.type)) return false;
 
   if (!isBoardActive()) return true;
+
+  // A file from the FilePicker: a note instead of core's Tile (anything else: core's).
+  if (data.type === "Tile" && data.fromFilePicker && data.texture?.src) {
+    // core labels any FilePicker file a "Tile", images or not
+    const made = createNoteFromFile(data.texture.src, { x: data.x, y: data.y });
+    if (made === false) return true;
+    made.catch(err => {
+      console.error("Investigation Board: drop failed", err);
+      ui.notifications.warn("Investigation Board: could not create a note from that file.");
+    });
+    return false;
+  }
+
   if (!data.uuid) return true;
   console.debug("Investigation Board | drop", data.type, data.uuid);
 
@@ -337,6 +362,9 @@ Hooks.once("ready", async () => {
   document.addEventListener("drop", async (e) => {
     if (!isBoardActive()) return;
     if (e.target?.id !== "board") return; // only intercept drags over the game canvas
+    // A FilePicker file is handled by dropCanvasData; a browser may also attach its
+    // thumbnail as a URL, which would upload a second copy here.
+    if (e.dataTransfer.getData("text/plain").includes('"fromFilePicker":true')) return;
 
     // Convert screen coordinates to canvas world coordinates
     const boardEl = e.target;
