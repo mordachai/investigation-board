@@ -107,7 +107,10 @@ async function _createNoteFromDrop(data, event) {
       return _createNoteFromPage(page, at);
     }
     case "JournalEntryPage": return _createNoteFromPage(doc, at);
+    case "PlaylistSound": return createMediaNoteFromSound(doc, at);
   }
+  // Nothing to make from it (the drop was still consumed, so say so).
+  ui.notifications.warn(`Investigation Board: a ${doc.documentName} can't become a note.`);
 }
 
 async function _createNoteFromPage(page, at) {

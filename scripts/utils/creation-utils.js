@@ -471,7 +471,7 @@ export async function createHandoutNoteFromPage(page, { x: dropX = null, y: drop
  * Creates a Photo Note from a PlaylistSound.
  * @param {PlaylistSound} sound - The sound document
  */
-export async function createMediaNoteFromSound(sound) {
+export async function createMediaNoteFromSound(sound, { x: dropX = null, y: dropY = null } = {}) {
   const scene = canvas.scene;
   if (!scene) {
     ui.notifications.error("Cannot create note: No active scene.");
@@ -482,8 +482,8 @@ export async function createMediaNoteFromSound(sound) {
   const sceneScale = getEffectiveScale();
 
   const viewCenter = canvas.stage.pivot;
-  const x = viewCenter.x - (mediaW * sceneScale) / 2;
-  const y = viewCenter.y - (height * sceneScale) / 2;
+  const x = (dropX ?? viewCenter.x) - (mediaW * sceneScale) / 2;
+  const y = (dropY ?? viewCenter.y) - (height * sceneScale) / 2;
 
   const created = await collaborativeCreate(buildNoteCreateData({
     x, y,
