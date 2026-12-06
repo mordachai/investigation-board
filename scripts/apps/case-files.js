@@ -10,6 +10,7 @@ import {
 import {
   MAPS_ACTIONS, prepareMapsContext, onMapsChange, onMapsInput, onMapsDragStart, onMapsDrop, mapsDropTarget,
 } from "./case-maps.js";
+import { makeClueMacros } from "../utils/clue-macros.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const TextEditor = () => foundry.applications.ux.TextEditor.implementation;
@@ -74,6 +75,8 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
       resetAll: () => resetDiscovery(),
       showToPlayers: CaseFiles.#onShowToPlayers,
       exportFiles: () => exportCaseFiles(),
+      makeMacros: () => makeClueMacros(),
+      makeGroupMacros: CaseFiles.#onMakeGroupMacros,
       importFiles: CaseFiles.#onImport,
       setSort: CaseFiles.#onSetSort,
       setTab: CaseFiles.#onSetTab,
@@ -463,6 +466,12 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onResetGroup(event, target) {
     const list = this.#groupEntries(target);
     if (list.length) await resetDiscovery(list.map(e => e.id));
+  }
+
+  /** Macros for one group's clues (Case Files Macros / Clues / <group>). */
+  static async #onMakeGroupMacros(event, target) {
+    const list = this.#groupEntries(target);
+    if (list.length) await makeClueMacros(list);
   }
 
   /** Foundry's "Show to Players" for the row's picture; discovers a hidden entry first. */

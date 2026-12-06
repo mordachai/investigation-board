@@ -3,6 +3,9 @@
         <button type="button" class="ib-case-icon-btn {{#if asPlayer}}active{{/if}}" data-action="toggleAsPlayer" data-ib-tip="View as players" aria-label="View as players" aria-pressed="{{#if asPlayer}}true{{else}}false{{/if}}">
             <i class="fa-solid fa-users"></i>
         </button>
+        <button type="button" class="ib-case-icon-btn" data-action="makeMapMacros" data-ib-tip="Make macros" aria-label="Make macros" {{#if empty}}disabled{{/if}}>
+            <i class="fa-solid fa-code"></i>
+        </button>
         <button type="button" class="ib-case-icon-btn" data-action="resetMaps" data-ib-tip="Veil every map" aria-label="Veil every map" {{#unless anyRevealed}}disabled{{/unless}}>
             <i class="fa-solid fa-arrow-rotate-left"></i>
         </button>
@@ -72,6 +75,7 @@
                 {{/if}}
                 <a class="ib-case-tool {{#if this.veilOpen}}active{{/if}}" data-action="toggleVeilPanel" data-ib-tip="{{#if this.veilOff}}Veil look (off){{else}}Veil look{{/if}}"><i class="fa-solid fa-sliders"></i></a>
                 <a class="ib-case-tool" data-action="drawRegions" data-ib-tip="Draw regions"><i class="fa-solid fa-draw-polygon"></i></a>
+                <a class="ib-case-tool ib-case-hover" data-action="makeSceneMacros" data-ib-tip="Scene macros"><i class="fa-solid fa-code"></i></a>
                 <a class="ib-case-tool {{#if this.current}}active{{/if}}" data-action="viewScene" data-ib-tip="{{#if this.current}}Viewing{{else}}View (only you){{/if}}"><i class="fa-solid fa-map"></i></a>
                 <a class="ib-case-tool ib-case-hover" data-action="removeScene" data-ib-tip="Remove from Maps"><i class="fa-solid fa-xmark"></i></a>
             </header>

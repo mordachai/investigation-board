@@ -49,8 +49,9 @@ const SIDEBAR_DROPS = ["Actor", "Item", "Scene", "JournalEntryPage", "PlaylistSo
 const TextEditor = () => foundry.applications.ux.TextEditor.implementation;
 const isGM = () => game.user.isGM;
 
-// "eye" is the Show to Players button (Foundry's own icon for that), so "discovered" is a check.
-const LEVEL_ICON = { hidden: "magnifying-glass", partial: "user-secret", full: "circle-check" };
+// Discovery: slashed eye (not discovered), detective (partial, actors only), open eye (discovered).
+// Show to Players is an image icon, so the eye is free for discovery here.
+const LEVEL_ICON = { hidden: "eye-slash", partial: "user-secret", full: "eye" };
 
 /**
  * Icons are `<i class="ib-icon" data-icon="name">`, drawn by our own CSS (glyph per name in
@@ -127,12 +128,12 @@ function buildControl({ type, key, label, page, hotspot = null, photo = false, a
     <a class="ib-clue-link"><span class="ib-clue-pic"><i class="ib-icon ib-clue-kind"></i><img alt="" draggable="false" hidden></span><span class="ib-clue-label"></span></a>
     <a class="ib-clue-btn ib-clue-reveal" role="button"><i class="ib-icon"></i></a>
     <a class="ib-clue-btn ib-clue-activate" role="button"><i class="ib-icon" data-icon="person-walking-arrow-right"></i></a>
-    <a class="ib-clue-btn ib-clue-show" role="button" hidden><i class="ib-icon" data-icon="eye"></i></a>
+    <a class="ib-clue-btn ib-clue-show" role="button" hidden><i class="ib-icon" data-icon="image"></i></a>
     <a class="ib-clue-btn ib-clue-alt" role="button" hidden><i class="ib-icon" data-icon="layer-group"></i></a>` : `
     <a class="ib-clue-link"><i class="ib-icon ib-clue-kind"></i><span class="ib-clue-label"></span></a>
     <a class="ib-clue-btn ib-clue-reveal" role="button"><i class="ib-icon"></i></a>
     <a class="ib-clue-btn ib-clue-activate" role="button"><i class="ib-icon" data-icon="person-walking-arrow-right"></i></a>
-    <a class="ib-clue-btn ib-clue-show" role="button" hidden><i class="ib-icon" data-icon="eye"></i></a>
+    <a class="ib-clue-btn ib-clue-show" role="button" hidden><i class="ib-icon" data-icon="image"></i></a>
     <a class="ib-clue-btn ib-clue-alt" role="button" hidden><i class="ib-icon" data-icon="layer-group"></i></a>`;
   el.querySelector(".ib-clue-label").textContent = label || "Clue";
   if (photo) stylePhoto(el, key);
@@ -191,14 +192,15 @@ function updateRevealControl(el) {
   const region = regionOf(el.dataset.ibClue);
   const label = el.querySelector(".ib-clue-label");
   if (el.dataset.ibHotspot && region) label.textContent = region.name;
-  setIcon(el.querySelector(".ib-clue-kind"), "draw-polygon");
+  setIcon(el.querySelector(".ib-clue-kind"), "game-board");   // Foundry's Regions tool icon
   el.classList.toggle("is-missing", !region);
-  const level = region ? revealOf(region) : "hidden";
 
+  const level = region ? revealOf(region) : "hidden";
+  const scene = region?.parent;
+  setPreview(el, region && (gm || level !== "hidden") ? (regionImage(region) || sceneArt(scene)) : null);
   if (el.dataset.ibPhoto) {
     // The photo shows the region's illustration, or the scene's map.
     const img = el.querySelector(".ib-clue-pic img");
-    const scene = region?.parent;
     const pic = region ? (regionImage(region) || scene.thumb || scene.background?.src) : null;
     img.onerror = () => { img.hidden = true; };
     if (pic && img.getAttribute("src") !== pic) img.src = pic;
@@ -225,6 +227,25 @@ function updateRevealControl(el) {
   el.querySelector(".ib-clue-activate").hidden = true;
 }
 
+/** A scene's full map (better than its thumbnail in a large preview). */
+const sceneArt = scene => scene ? (scene.background?.src || scene.thumb || null) : null;
+
+/**
+ * Hover preview: the picture in a large dark balloon (`data-ib-tip-image`, see tips.js).
+ * Link form: on the kind icon, captioned with the name. Photo form: on the whole photo,
+ * whose own tooltip (name + actions) becomes the caption.
+ */
+function setPreview(el, src) {
+  const photo = !!el.dataset.ibPhoto;
+  const target = el.querySelector(photo ? ".ib-clue-link" : ".ib-clue-kind");
+  if (!target) return;
+  if (src) target.dataset.ibTipImage = src;
+  else delete target.dataset.ibTipImage;
+  if (photo) return;
+  if (src) target.dataset.ibTip = `<strong>${foundry.utils.escapeHTML(el.querySelector(".ib-clue-label").textContent)}</strong>`;
+  else delete target.dataset.ibTip;
+}
+
 /** The label tooltip; photos lead with their name (the caption may be cut short). */
 function setLinkTip(el, tip) {
   const link = el.querySelector(".ib-clue-link");
@@ -245,6 +266,7 @@ function updateMapControl(el) {
   el.classList.toggle("is-missing", !scene);
   const inMaps = !!scene && isRevelationScene(scene);
   const everyone = inMaps ? everyoneOf(scene) : null;
+  setPreview(el, scene ? ((everyone && alternateOf(scene, everyone)) || sceneArt(scene)) : null);
 
   if (el.dataset.ibPhoto) {
     const img = el.querySelector(".ib-clue-pic img");
@@ -292,6 +314,10 @@ function updateControl(el) {
   if (el.dataset.ibHotspot && entry?.label) el.querySelector(".ib-clue-label").textContent = entry.label;
   setIcon(el.querySelector(".ib-clue-kind"), type === "activate" ? "map-location-dot" : KIND_ICONS[kind]);
   el.classList.toggle("is-missing", type === "clue" ? !entry && !doc : !sceneOf(key));
+  const shownScene = type === "activate" ? sceneOf(key) : (kind === "scene" ? sceneOf(entry?.sourceUuid ?? key) : null);
+  // Players (read-only view of the GM's journal) only get previews of what they've discovered.
+  const previewable = gm || type === "activate" || discoveryOf(entry) !== "hidden";
+  setPreview(el, !previewable ? null : shownScene ? sceneArt(shownScene) : pictureOf(entry, doc, kind));
 
   if (el.dataset.ibPhoto) {
     const img = el.querySelector(".ib-clue-pic img");
@@ -352,50 +378,90 @@ const refreshSoon = foundry.utils.debounce(refreshClueControls, 50);
 /* -------------------------------------------- */
 
 /** Entry a control stands for, or a bare stand-in so a non-Case-Files document still pans/opens. */
-function targetOf(el) {
-  const key = el.dataset.ibClue;
+function targetOf(key) {
   return resolveClue(key) ?? { id: key, sourceUuid: key.includes(".") ? key : null, kind: null };
 }
 
-async function activate(el) {
+/** What a control stands for: `{type, key, label}` (no element needed, so macros can press it too). */
+function controlOf(el) {
+  return {
+    type: el.dataset.ibType,
+    key: el.dataset.ibClue,
+    label: el.querySelector(".ib-clue-label")?.textContent || el.dataset.ibLabel || "",
+  };
+}
+
+async function activate(c) {
   if (!isGM()) return;
-  const entry = el.dataset.ibType === "clue" ? resolveClue(el.dataset.ibClue) : null;
-  const scene = sceneOf(entry?.sourceUuid ?? el.dataset.ibClue);
+  const entry = c.type === "clue" ? resolveClue(c.key) : null;
+  const scene = sceneOf(entry?.sourceUuid ?? c.key);
   if (!scene) return ui.notifications.warn("Investigation Board: that scene no longer exists.");
   if (scene.active) return ui.notifications.info(`Investigation Board: "${scene.name}" is already the active scene.`);
   await scene.activate();
 }
 
-async function onLinkClick(el) {
-  if (el.dataset.ibType === "map") {
-    if (isGM()) await sceneOf(el.dataset.ibClue)?.view();
+async function onLinkClick(c) {
+  if (c.type === "map" || c.type === "activate") {
+    if (isGM()) await sceneOf(c.key)?.view();
     return;
   }
-  if (el.dataset.ibType === "reveal") {
-    const region = regionOf(el.dataset.ibClue);
+  if (c.type === "reveal") {
+    const region = regionOf(c.key);
     if (region && await panToRegion(region)) return;
-    const label = el.querySelector(".ib-clue-label").textContent;
-    return ui.notifications.info(`Investigation Board: "${label}" ${!region ? "no longer exists" : isGM() ? "can't be shown" : "isn't revealed on this map"}.`);
+    return ui.notifications.info(`Investigation Board: "${c.label}" ${!region ? "no longer exists" : isGM() ? "can't be shown" : "isn't revealed on this map"}.`);
   }
-  if (el.dataset.ibType === "activate") {
-    if (isGM()) await sceneOf(el.dataset.ibClue)?.view();
-    return;
-  }
-  const target = targetOf(el);
-  if (await panToEntry(target)) return;
-  ui.notifications.info(`Investigation Board: "${el.querySelector(".ib-clue-label").textContent}" has no ${isGM() ? "" : "visible "}note on the board${isGM() ? " yet" : " here"}.`);
+  if (await panToEntry(targetOf(c.key))) return;
+  ui.notifications.info(`Investigation Board: "${c.label}" has no ${isGM() ? "" : "visible "}note on the board${isGM() ? " yet" : " here"}.`);
 }
 
-async function onLinkOpen(el) {
-  if (el.dataset.ibType === "reveal" || el.dataset.ibType === "map") {
+async function onLinkOpen(c) {
+  if (c.type === "reveal" || c.type === "map") {
     if (isGM()) return CaseFiles.open({ tab: "maps" });
-    return onLinkClick(el);
+    return onLinkClick(c);
   }
-  if (el.dataset.ibType === "activate") {
-    if (isGM()) await sceneOf(el.dataset.ibClue)?.view();
+  if (c.type === "activate") {
+    if (isGM()) await sceneOf(c.key)?.view();
     return;
   }
-  await openEntrySource(targetOf(el));
+  await openEntrySource(targetOf(c.key));
+}
+
+/** `@Clue[key]{Label}` (or `|photo` form) → `{type, key, label}`, or null. */
+function parseControl(markup) {
+  const m = String(markup ?? "").trim().match(/^@(Clue|Activate|Reveal|Map)\[([^\]]+)\](?:\{([^}]*)\})?$/);
+  return m ? { type: TYPE[m[1]], key: parseKey(m[2]).key, label: m[3] ?? "" } : null;
+}
+
+/** The parts of a control a click (or a macro) can press. */
+export const CONTROL_PARTS = ["reveal", "activate", "show", "label", "open"];
+
+/**
+ * Press a journal control without the journal: exactly what clicking that part does.
+ * Used by the click handlers themselves and by macros (`investigationBoard.controls.press`).
+ * @param {string|{type: string, key: string, label?: string}} control - its markup, e.g. `@Clue[Actor.abc]{Mr. X}`
+ * @param {"reveal"|"activate"|"show"|"label"|"open"} [part="reveal"] - the discovery/reveal button,
+ *   the activate button, Show to Players, a click on the label, a double-click on it
+ */
+export async function pressControl(control, part = "reveal") {
+  const c = typeof control === "string" ? parseControl(control) : control;
+  if (!c?.type || !c.key || !HOTSPOT_TYPES.has(c.type)) {
+    return ui.notifications.warn("Investigation Board: not a journal control.");
+  }
+  c.label ||= "Clue";
+  switch (part) {
+    case "reveal": {
+      if (!isGM()) return;
+      if (c.type === "map") return toggleMapReveal(c);
+      if (c.type !== "reveal") return cycleClue(c.key);
+      const region = regionOf(c.key);
+      return region ? cycleReveal(region) : ui.notifications.warn("Investigation Board: that region no longer exists.");
+    }
+    case "activate": return activate(c);
+    case "show": return isGM() && showClue(c.key);
+    case "label": return onLinkClick(c);
+    case "open": return onLinkOpen(c);
+    default: throw new Error(`Investigation Board: unknown control part "${part}"`);
+  }
 }
 
 /**
@@ -411,17 +477,12 @@ function bindControls(container, { signal } = {}) {
     event.stopPropagation();
     if (el._ibDragged) { el._ibDragged = false; return; }
     if (part.matches(".ib-clue-alt")) return isGM() && openAltMenu(el, part);
-    if (part.matches(".ib-clue-reveal")) {
-      if (!isGM()) return;
-      if (el.dataset.ibType === "map") return toggleMapReveal(el);
-      if (el.dataset.ibType !== "reveal") return cycleClue(el.dataset.ibClue);
-      const region = regionOf(el.dataset.ibClue);
-      return region ? cycleReveal(region) : ui.notifications.warn("Investigation Board: that region no longer exists.");
-    }
-    if (part.matches(".ib-clue-activate")) return activate(el);
-    if (part.matches(".ib-clue-show")) return isGM() && showClue(el.dataset.ibClue);
+    const c = controlOf(el);
+    if (part.matches(".ib-clue-reveal")) return pressControl(c, "reveal");
+    if (part.matches(".ib-clue-activate")) return pressControl(c, "activate");
+    if (part.matches(".ib-clue-show")) return pressControl(c, "show");
     clearTimeout(el._ibClickTimer);
-    el._ibClickTimer = setTimeout(() => onLinkClick(el), 250);
+    el._ibClickTimer = setTimeout(() => pressControl(c, "label"), 250);
   }, { signal });
 
   container.addEventListener("dblclick", event => {
@@ -431,7 +492,7 @@ function bindControls(container, { signal } = {}) {
     event.stopPropagation();
     if (!event.target.closest(".ib-clue-link")) return;
     clearTimeout(el._ibClickTimer);
-    onLinkOpen(el);
+    pressControl(controlOf(el), "open");
   }, { signal });
 
   // The menu listener can't be aborted, so add it once even if the element reconnects.
@@ -465,8 +526,8 @@ function bindControls(container, { signal } = {}) {
 }
 
 /** A map control's reveal button: reveal every region to everyone, or veil them all once they all are. */
-function toggleMapReveal(el) {
-  const scene = sceneOf(el.dataset.ibClue);
+function toggleMapReveal(c) {
+  const scene = sceneOf(c.key);
   if (!scene?.regions.size) return;
   const all = scene.regions.every(r => revealOf(r) === "all");
   return setReveal(scene.regions.contents, all ? "hidden" : "all");

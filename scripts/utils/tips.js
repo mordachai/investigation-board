@@ -4,10 +4,15 @@
  * hovered, and opens it below, over the row being edited. These wait longer every time,
  * open above the element (below only near the top of the screen), and go away on any click,
  * key or wheel. Shown with Foundry's own tooltip element, so they look the same.
+ *
+ * `data-ib-tip-image="src"` makes it a picture preview: the image (or looping muted video) in
+ * a 300px box inside the dark balloon, with the element's `data-ib-tip` as its caption.
  */
 
 const DELAY_MS = 900;
 const ROOM_ABOVE_PX = 70;
+const ROOM_ABOVE_PICTURE_PX = 360;
+const TIPPED = "[data-ib-tip], [data-ib-tip-image]";
 
 let pending = null;
 let shown = null;
@@ -21,18 +26,37 @@ function hide() {
   shown = null;
 }
 
+/** The preview's content: a fixed-size box, so the balloon is placed right before the image loads. */
+function picture(src, caption) {
+  const fig = document.createElement("figure");
+  const video = foundry.helpers.media.VideoHelper.hasVideoExtension(src);
+  const media = document.createElement(video ? "video" : "img");
+  if (video) Object.assign(media, { autoplay: true, muted: true, loop: true, playsInline: true });
+  media.src = src;
+  fig.append(media);
+  if (caption) {
+    const cap = document.createElement("figcaption");
+    cap.innerHTML = foundry.utils.cleanHTML(caption);
+    fig.append(cap);
+  }
+  return fig;
+}
+
 function show(el) {
   timer = null;
-  if (pending !== el || !el.isConnected || !el.dataset.ibTip) return;
+  const { ibTip: tip, ibTipImage: src } = el.dataset;
+  if (pending !== el || !el.isConnected || !(tip || src)) return;
   const top = el.getBoundingClientRect().top;
-  game.tooltip.activate(el, { html: el.dataset.ibTip, direction: top < ROOM_ABOVE_PX ? "DOWN" : "UP" });
+  const direction = top < (src ? ROOM_ABOVE_PICTURE_PX : ROOM_ABOVE_PX) ? "DOWN" : "UP";
+  if (src) game.tooltip.activate(el, { html: picture(src, tip), cssClass: "ib-tip-picture", direction });
+  else game.tooltip.activate(el, { html: tip, direction });
   shown = el;
   pending = null;
 }
 
 export function registerTips() {
   document.addEventListener("pointerover", event => {
-    const el = event.target.closest?.("[data-ib-tip]");
+    const el = event.target.closest?.(TIPPED);
     if (!el || el === pending || el === shown) return;
     hide();
     pending = el;
@@ -40,7 +64,7 @@ export function registerTips() {
   }, { capture: true, passive: true });
 
   document.addEventListener("pointerout", event => {
-    const el = event.target.closest?.("[data-ib-tip]");
+    const el = event.target.closest?.(TIPPED);
     if (!el || el.contains(event.relatedTarget)) return;
     if (el === pending || el === shown) hide();
   }, { capture: true, passive: true });

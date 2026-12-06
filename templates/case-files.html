@@ -25,6 +25,9 @@
         <button type="button" class="ib-case-icon-btn" data-action="importFiles" data-ib-tip="Import (merges)" aria-label="Import Case Files">
             <i class="fa-solid fa-arrow-down-from-bracket"></i>
         </button>
+        <button type="button" class="ib-case-icon-btn" data-action="makeMacros" data-ib-tip="Make macros" aria-label="Make macros" {{#if empty}}disabled{{/if}}>
+            <i class="fa-solid fa-code"></i>
+        </button>
         <button type="button" class="ib-case-icon-btn ib-case-reset-all" data-action="resetAll" data-ib-tip="Hide everything" aria-label="Reset all" {{#unless anyRevealed}}disabled{{/unless}}>
             <i class="fa-solid fa-arrow-rotate-left"></i>
         </button>
@@ -52,6 +55,9 @@
                 {{/if}}
                 {{#if this.revealedCount}}
                 <a class="ib-case-tool ib-case-hover" data-action="resetGroup" data-ib-tip="Hide group"><i class="fa-solid fa-arrow-rotate-left"></i></a>
+                {{/if}}
+                {{#if this.count}}
+                <a class="ib-case-tool ib-case-hover" data-action="makeGroupMacros" data-ib-tip="Group macros"><i class="fa-solid fa-code"></i></a>
                 {{/if}}
                 {{#unless this.ungrouped}}
                 <a class="ib-case-tool {{#if this.comment}}active{{/if}}" data-action="toggleComment" data-ib-tip="GM comment"><i class="fa-solid fa-feather-pointed"></i></a>

@@ -2839,27 +2839,24 @@ input.ib-case-group-name {
   --ib-clue-ink: #7a4a00;
   --ib-clue-bg: rgba(201, 138, 22, 0.14);
   --ib-clue-edge: rgba(160, 100, 0, 0.55);
-  --ib-clue-reveal: #2e9e3e;
-  --ib-clue-partial: #b26a00;
-  --ib-clue-done: #6b7d8a;
+  --ib-clue-hidden: #a11d1d;      /* not discovered: dark red slashed eye */
+  --ib-clue-partial: #d9730d;     /* partially discovered: orange detective */
+  --ib-clue-full: #2e8b3e;        /* discovered: green eye */
+  --ib-clue-veiled: #111;         /* region veiled: black cloud */
+  --ib-clue-revealed: #1d3f8a;    /* region revealed: dark blue check */
+  --ib-clue-tool: #111;           /* Show to Players, Activate */
   display: inline-flex;
   align-items: center;
   gap: 2px;
   padding: 0 2px 0 4px;
   border: 1px solid var(--ib-clue-edge);
   border-radius: 4px;
-  background: var(--ib-clue-bg);
+  /* A tint over a solid paper base: the pill brings its own light background, so its dark
+     colours read the same on a parchment page in a dark-theme UI and on a dark page. */
+  background: linear-gradient(var(--ib-clue-bg), var(--ib-clue-bg)), #fbf4e2;
   white-space: nowrap;
   line-height: 1.35;
   vertical-align: baseline;
-}
-.theme-dark .ib-clue {
-  --ib-clue-ink: #f0c060;
-  --ib-clue-bg: rgba(240, 180, 60, 0.14);
-  --ib-clue-edge: rgba(240, 180, 60, 0.5);
-  --ib-clue-reveal: #5fd36e;
-  --ib-clue-partial: #ffb74d;
-  --ib-clue-done: #9fb0bc;
 }
 .ib-clue-link {
   color: var(--ib-clue-ink);
@@ -2884,17 +2881,7 @@ input.ib-case-group-name {
 }
 .ib-clue-btn[hidden] { display: none; }
 .ib-clue.is-gm .ib-clue-btn { cursor: pointer; pointer-events: auto; }
-.ib-clue-reveal.is-hidden { color: var(--ib-clue-reveal); }
-.ib-clue-reveal.is-partial { color: var(--ib-clue-partial); }
-.ib-clue-reveal.is-full { color: var(--ib-clue-done); }
-.ib-clue.is-gm .ib-clue-reveal.is-hidden:hover {
-  color: #fff;
-  background: var(--ib-clue-reveal);
-  text-shadow: none;
-}
-.ib-clue.is-gm .ib-clue-btn:not(.is-hidden):hover { background: rgba(127, 127, 127, 0.2); text-shadow: none; }
-.ib-clue-activate { color: var(--ib-clue-ink); }
-.ib-clue-activate.is-active { color: var(--ib-clue-reveal); }
+.ib-clue.is-gm .ib-clue-btn:hover { background: rgba(127, 127, 127, 0.2); text-shadow: none; }
 
 /* Stand-alone scene activation control */
 .ib-clue--activate { --ib-clue-bg: rgba(60, 120, 200, 0.12); --ib-clue-edge: rgba(60, 120, 200, 0.5); }
@@ -2921,9 +2908,13 @@ input.ib-case-group-name {
   --ib-clue-ink: #ffe2a0;
   --ib-clue-bg: rgba(20, 16, 10, 0.82);
   --ib-clue-edge: rgba(240, 180, 60, 0.7);
-  --ib-clue-reveal: #5fd36e;
+  background: var(--ib-clue-bg);   /* dark over the image, no paper base */
+  --ib-clue-hidden: #ff6b6b;
   --ib-clue-partial: #ffb74d;
-  --ib-clue-done: #b8c7d2;
+  --ib-clue-full: #5fd36e;
+  --ib-clue-veiled: #e8e8e8;
+  --ib-clue-revealed: #8fb4ff;
+  --ib-clue-tool: #f2f2f2;
   position: absolute;
   transform: translate(-50%, -50%);
   z-index: 1;
@@ -2938,10 +2929,13 @@ input.ib-case-group-name {
 
 /* Photo form (@Clue[key|photo]): a small polaroid in the board's photo-note frame */
 .ib-clue.ib-clue-photo {
-  --ib-clue-reveal: #5fd36e;
-  --ib-clue-partial: #ffb74d;
-  --ib-clue-done: #b8c7d2;
-  --ib-clue-ink: #ffe2a0;
+  --ib-clue-hidden: #a11d1d;      /* not discovered: dark red slashed eye */
+  --ib-clue-partial: #d9730d;     /* partially discovered: orange detective */
+  --ib-clue-full: #2e8b3e;        /* discovered: green eye */
+  --ib-clue-veiled: #111;         /* region veiled: black cloud */
+  --ib-clue-revealed: #1d3f8a;    /* region revealed: dark blue check */
+  --ib-clue-tool: #111;           /* Show to Players, Activate */
+  --ib-clue-ink: #111;
   position: relative;
   display: inline-block;
   width: 96px;
@@ -3011,9 +3005,10 @@ input.ib-case-group-name {
   width: 20px;
   height: 20px;
   font-size: 10px;
-  background: rgba(20, 16, 10, 0.85);
+  background: rgba(250, 246, 236, 0.95);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
 }
+.ib-clue.ib-clue-photo.is-gm .ib-clue-btn:hover { background: #fff; }
 .ib-clue-photo .ib-clue-reveal { top: -8px; left: 50%; transform: translateX(-50%); }   /* the pin's spot */
 .ib-clue-photo .ib-clue-activate { top: -6px; right: -6px; }
 .ib-clue-photo .ib-clue-show { top: -6px; left: -6px; }
@@ -3089,17 +3084,25 @@ input.ib-case-group-name {
 .ib-clue i.ib-icon[data-icon="draw-polygon"]::before              { content: "\f5ee" !important; }
 .ib-clue i.ib-icon[data-icon="cloud"]::before                     { content: "\f0c2" !important; }
 .ib-clue i.ib-icon[data-icon="layer-group"]::before               { content: "\f5fd" !important; }
+.ib-clue i.ib-icon[data-icon="eye-slash"]::before                 { content: "\f070" !important; }
+.ib-clue i.ib-icon[data-icon="game-board"]::before                { content: "\f867" !important; }
+.ib-clue i.ib-icon[data-icon="game-board"]                        { font-weight: 400 !important; }   /* fa-regular, like core's Regions tool */
 
 /* Icon colours pinned on the icon itself, so a system rule on <a> colour can't wash them out */
-.ib-clue .ib-clue-link > i.ib-icon                  { color: var(--ib-clue-ink) !important; }
+/* Kind icon and name share one colour (a journal/system link colour can't split them) */
+.ib-clue .ib-clue-link > i.ib-icon,
+.ib-clue .ib-clue-label                             { color: var(--ib-clue-ink) !important; }
+.ib-clue.ib-clue-photo .ib-clue-label               { color: var(--ib-photo-ink, #000) !important; }
 .ib-clue .ib-clue-pic > i.ib-icon                   { color: #cfcfcf !important; }
-.ib-clue .ib-clue-reveal.is-hidden > i.ib-icon      { color: var(--ib-clue-reveal) !important; }
+.ib-clue .ib-clue-reveal.is-hidden > i.ib-icon      { color: var(--ib-clue-hidden) !important; }
 .ib-clue .ib-clue-reveal.is-partial > i.ib-icon     { color: var(--ib-clue-partial) !important; }
-.ib-clue .ib-clue-reveal.is-full > i.ib-icon        { color: var(--ib-clue-done) !important; }
-.ib-clue .ib-clue-activate > i.ib-icon              { color: var(--ib-clue-ink) !important; }
-.ib-clue .ib-clue-activate.is-active > i.ib-icon    { color: var(--ib-clue-reveal) !important; }
-.ib-clue .ib-clue-show > i.ib-icon                  { color: var(--ib-clue-ink) !important; }
-.ib-clue.is-gm .ib-clue-reveal.is-hidden:hover > i.ib-icon { color: #fff !important; }
+.ib-clue .ib-clue-reveal.is-full > i.ib-icon        { color: var(--ib-clue-full) !important; }
+/* Regions and maps: black cloud while veiled, dark blue check once revealed */
+.ib-clue:is(.ib-clue--reveal, .ib-clue--map) .ib-clue-reveal.is-hidden > i.ib-icon { color: var(--ib-clue-veiled) !important; }
+.ib-clue:is(.ib-clue--reveal, .ib-clue--map) .ib-clue-reveal.is-full > i.ib-icon   { color: var(--ib-clue-revealed) !important; }
+.ib-clue .ib-clue-activate > i.ib-icon,
+.ib-clue .ib-clue-show > i.ib-icon                  { color: var(--ib-clue-tool) !important; }
+.ib-clue .ib-clue-activate.is-active > i.ib-icon    { opacity: 0.4 !important; }   /* already the active scene */
 
 /* The buttons themselves: shown unless we hide them */
 .ib-clue .ib-clue-btn:not([hidden]) {
@@ -3331,7 +3334,6 @@ input.ib-case-group-name {
 
 /* Journal map control: the "everyone sees" alternate-map button and its menu */
 .ib-clue-alt { color: var(--ib-clue-ink); }
-.ib-clue-alt.is-active { color: var(--ib-clue-partial); }
 .ib-clue .ib-clue-alt > i.ib-icon           { color: var(--ib-clue-ink) !important; }
 .ib-clue .ib-clue-alt.is-active > i.ib-icon { color: var(--ib-clue-partial) !important; }
 .ib-clue-photo .ib-clue-alt { top: -6px; right: -6px; }
@@ -3364,3 +3366,18 @@ input.ib-case-group-name {
 .ib-alt-menu-item span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ib-alt-menu-item > i { visibility: hidden; color: #81c784; }
 .ib-alt-menu-item.is-current > i { visibility: visible; }
+
+/* Picture preview balloon (tips.js, data-ib-tip-image): journal clue icons and photos */
+#tooltip.ib-tip-picture { max-width: none; padding: 6px; }
+#tooltip.ib-tip-picture figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+#tooltip.ib-tip-picture :is(img, video) {
+  display: block;
+  width: 300px;
+  height: 300px;
+  max-width: none;
+  object-fit: contain;
+  border: none;
+  border-radius: 3px;
+  background: #0d0d0d;
+}
+#tooltip.ib-tip-picture figcaption { max-width: 300px; text-align: center; line-height: 1.3; }

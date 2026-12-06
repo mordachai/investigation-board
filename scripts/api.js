@@ -16,6 +16,8 @@ import {
   userHasSight, holdsSightItem, getGMView, setGMView, isVeiledAt,
 } from "./utils/revelation.js";
 import { drawRevelation } from "./canvas/revelation-layer.js";
+import { pressControl, CONTROL_PARTS } from "./utils/journal-clues.js";
+import { makeClueMacros, makeMapMacros } from "./utils/clue-macros.js";
 
 /**
  * Public API — for macros and other modules.
@@ -158,6 +160,18 @@ const caseFiles = {
     if (!game.user.isGM) return;
     const e = entryOf(target);
     return e ? createNoteFromEntry(e, at) : undefined;
+  },
+
+  /**
+   * Make (or refresh) script macros for clues in the Macros folder "Case Files Macros / Clues / <group>":
+   * discovery cycle, plus Activate for scenes.
+   * Re-running updates them in place; macros of clues no longer in Case Files are deleted. GM only.
+   * @param {*} [targets] - default: every entry
+   * @returns {Promise<{created: number, updated: number, removed: number}|undefined>}
+   */
+  macros(targets) {
+    const list = targets === undefined ? getEntries() : many(targets).map(entryOf).filter(Boolean);
+    return makeClueMacros(list);
   },
 
   /** Download all of Case Files as JSON. GM only. */
@@ -390,6 +404,14 @@ const maps = {
     return game.settings.set(MODULE_ID, "mapsTransition", id);
   },
 
+  /**
+   * Make (or refresh) script macros in "Case Files Macros / Maps / <scene>": each region's reveal
+   * cycle and the scene's reveal all / veil all. Macros of regions or scenes no longer in Maps
+   * are deleted. GM only.
+   * @param {*} [scenes] - default: every Maps scene
+   */
+  macros: scenes => makeMapMacros(scenes === undefined ? revelationScenes() : many(scenes).map(sceneOf).filter(Boolean)),
+
   /** Pan to a region (the GM switches scene if needed). */
   panTo: (region, { scene } = {}) => panToRegion(regionsOf(region, scene)[0]),
 
@@ -416,6 +438,23 @@ const maps = {
   alternates: Object.freeze(alternates),
 };
 
+/**
+ * Journal clue controls (`@Clue`, `@Activate`, `@Reveal`, `@Map`), pressed without the journal.
+ * This is what Case Files macros run.
+ */
+const controls = {
+  /** The parts that can be pressed. */
+  parts: () => [...CONTROL_PARTS],
+
+  /**
+   * Do exactly what clicking a part of a journal control does.
+   * @param {string} markup - the control as written in the journal, e.g. `@Clue[Actor.abc]{Mr. X}`
+   * @param {"reveal"|"activate"|"show"|"label"|"open"} [part="reveal"] - the discovery/reveal
+   *   button, the activate button, Show to Players, a click on the label, a double-click on it
+   */
+  press: (markup, part = "reveal") => pressControl(markup, part),
+};
+
 export const api = Object.freeze({
   open: Object.freeze({
     caseFiles: () => caseFiles.open(),
@@ -424,6 +463,7 @@ export const api = Object.freeze({
   }),
   caseFiles: Object.freeze(caseFiles),
   maps: Object.freeze(maps),
+  controls: Object.freeze(controls),
 });
 
 /** Expose the API on the module and as the `investigationBoard` global. */

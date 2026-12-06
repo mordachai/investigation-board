@@ -8,6 +8,7 @@ import {
   transitionTypes, defaultTransition, getSights, createSight, updateSight, toggleSeer, removeSight, holdsSightItem, anySightItem,
   getGMView, setGMView,
 } from "../utils/revelation.js";
+import { makeMapMacros } from "../utils/clue-macros.js";
 
 /**
  * The Case Files "Maps" tab: revelation scenes, their regions and the world's alternate maps
@@ -180,6 +181,8 @@ export const MAPS_ACTIONS = {
   toggleSeer: (event, target) => toggleSeer(sightIdOf(target), target.dataset.userId),
 
   resetMaps: () => resetMaps(),
+  makeMapMacros: () => makeMapMacros(),
+  makeSceneMacros: (event, target) => { const s = sceneOf(target); if (s) return makeMapMacros([s]); },
   resetScene: (event, target) => resetMaps(sceneOf(target)),
   removeScene: (event, target) => removeMapScene(sceneOf(target)),
 
