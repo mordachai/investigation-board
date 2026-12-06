@@ -707,7 +707,7 @@ export function removeGroup(id) {
 /*  Export / import                             */
 /* -------------------------------------------- */
 
-const EXPORT_FORMAT = "investigation-board.case-files";
+export const EXPORT_FORMAT = "investigation-board.case-files";
 
 /** Download every entry and group as a JSON file. */
 export function exportCaseFiles() {
@@ -731,13 +731,15 @@ export function exportCaseFiles() {
  * is already in Case Files are skipped, so importing the same file twice is harmless.
  * Imported entries then bring their notes on this world's board in line (names first,
  * then visibility) and refresh from their sources where those exist here.
- * @param {string} json
+ * @param {string|object} json - the exported file's text, or its parsed object
  * @returns {Promise<{added: number, skipped: number, groups: number}>}
  */
 export async function importCaseFiles(json) {
   if (!isGM()) return { added: 0, skipped: 0, groups: 0 };
   let payload;
-  try { payload = JSON.parse(json); } catch { payload = null; }
+  if (typeof json === "string") {
+    try { payload = JSON.parse(json); } catch { payload = null; }
+  } else payload = json;
   if (payload?.format !== EXPORT_FORMAT || typeof payload.entries !== "object") {
     throw new Error("Not a Case Files export.");
   }

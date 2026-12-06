@@ -277,6 +277,33 @@ export function updateSight(id, { name, item, users, transition } = {}) {
   });
 }
 
+/**
+ * Add alternate maps brought by an Adventure, keeping their ids (its scenes refer to them).
+ * One that already exists here is left as it is. Seers are never imported: user ids belong
+ * to the world they were made in.
+ * @param {object[]} list - {id, name, item, transition}
+ * @returns {Promise<number>} how many were added
+ */
+export async function importSights(list) {
+  if (!isGM() || !list?.length) return 0;
+  const added = await mutateSights(data => {
+    let sort = Object.values(data).reduce((m, s) => Math.max(m, s.sort ?? 0), 0) + 10;
+    let n = 0;
+    for (const s of list) {
+      if (!s?.id || data[s.id]) continue;
+      data[s.id] = {
+        id: s.id, name: String(s.name || "Alternate Map"),
+        item: s.item?.name ? { name: s.item.name, img: s.item.img ?? null } : null,
+        users: [], sort, transition: s.transition || null,
+      };
+      sort += 10;
+      n++;
+    }
+    return n || false;
+  });
+  return added ?? 0;
+}
+
 export function toggleSeer(id, userId) {
   const s = getSight(id);
   if (!s) return;

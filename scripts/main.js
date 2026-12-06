@@ -19,6 +19,7 @@ import { initSocket, socket, collaborativeUpdate } from "./utils/socket-handler.
 import { CASE_ENTRY_DRAG } from "./apps/case-files.js";
 import { registerCaseHooks, reconcileCaseFiles, getEntry, findEntryBySource } from "./utils/case-files.js";
 import { registerJournalClues } from "./utils/journal-clues.js";
+import { registerAdventureHooks } from "./utils/adventure.js";
 import { registerRevelation } from "./canvas/revelation-layer.js";
 import { registerMapsHooks, MAP_REGION_DRAG, MAP_SCENE_DRAG, ALT_MAP_DRAG } from "./apps/case-maps.js";
 import { registerTips } from "./utils/tips.js";
@@ -219,6 +220,7 @@ Hooks.once("init", () => {
   registerTips();         // delayed, above-the-element tooltips (data-ib-tip)
   registerRevelation();   // revelation maps: veil, illustrations, what players can see
   registerMapsHooks();    // Case Files Maps tab live refresh
+  registerAdventureHooks(); // Case Files + alternate maps travel inside Adventure compendiums
   registerApi(); // investigationBoard.* / game.modules.get("investigation-board").api
   CONFIG.Drawing.objectClass = CustomDrawing;
 
@@ -383,12 +385,6 @@ Hooks.once("ready", async () => {
   });
 });
 
-/**
- * Uploads an image File to assets/ib-handouts/ and returns the server path.
- * @param {File} file
- * @param {string} [prefix] - Filename prefix, e.g. "pasted" or "dropped"
- * @returns {Promise<string|null>}
- */
 const _ensuredFolders = new Map();
 /**
  * Creates modules/<id>/storage/<sub> on the server if missing. Errors (e.g. "already
@@ -406,6 +402,12 @@ function _ensureStorageFolder(sub) {
   return _ensuredFolders.get(sub);
 }
 
+/**
+ * Uploads an image File to modules/investigation-board/storage/ib-handouts/ and returns the server path.
+ * @param {File} file
+ * @param {string} [prefix] - Filename prefix, e.g. "pasted" or "dropped"
+ * @returns {Promise<string|null>}
+ */
 async function _uploadImageHandout(file, prefix = "handout") {
   const timestamp = Date.now();
   const uniqueId = foundry.utils.randomID();

@@ -7,6 +7,9 @@ packs/*/
 !packs/_source/
 !packs/_source/**
 
+# Persistent module storage (uploaded handouts, modules/investigation-board/storage/ib-handouts)
+storage/
+
 # Build artifacts
 *.zip
 release-temp/
