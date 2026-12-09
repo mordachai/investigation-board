@@ -7,7 +7,7 @@ import {
   setRegionSight, setRegionImage, panToRegion, isRevelationScene, alternateOf, setAlternate,
   sceneAlternates, attachAlternate, detachAlternate, everyoneOf, setEveryone,
   transitionTypes, defaultTransition, getSights, createSight, updateSight, toggleSeer, removeSight, holdsSightItem, anySightItem,
-  getGMView, setGMView,
+  getGMView, setGMView, levelToView,
 } from "../utils/revelation.js";
 import { makeMapMacros } from "../utils/clue-macros.js";
 
@@ -36,6 +36,51 @@ const pct = v => Math.round((v ?? 0) * 100);
 const VIDEO_EXT = () => Object.keys(CONST.VIDEO_FILE_EXTENSIONS);
 const isVideo = src => !!src && VIDEO_EXT().some(ext => src.toLowerCase().split("?")[0].endsWith(`.${ext}`));
 const altSectionCollapsed = () => game.settings.get(MODULE_ID, "mapsAltCollapsed");
+
+/**
+ * Foundry's Scene Levels (v14): on a scene with more than one, which level group a region is
+ * in. One group per set of levels: a single level, several ("Ground + Upstairs"), or all of
+ * them (no levels set = every level). Returns null for a single-level scene (no grouping).
+ */
+function levelGrouper(scene) {
+  const levels = scene.levels?.sorted ?? [];
+  if (levels.length < 2) return null;
+  const index = new Map(levels.map((l, i) => [l.id, i]));
+  return region => {
+    const ids = [...(region.levels ?? [])].filter(id => index.has(id)).sort((a, b) => index.get(a) - index.get(b));
+    if (!ids.length || ids.length === levels.length) return { key: "all", label: "All levels", order: [-1] };
+    return {
+      key: ids.join("+"),
+      label: ids.map(id => scene.levels.get(id).name).join(" + "),
+      order: ids.map(id => index.get(id)),
+    };
+  };
+}
+
+/** Level groups in level order: all levels first, then by lowest level, single before several. */
+function compareOrder(a, b) {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i];
+  return a.length - b.length;
+}
+
+/**
+ * Sort a scene's region items by level group (stable: the order within a group is kept) and
+ * mark the first item of each group with `levelHead` (its label). Unchanged without levels.
+ * @param {Scene} scene
+ * @param {{doc: RegionDocument}[]} items
+ */
+function groupByLevel(scene, items) {
+  const groupOf = levelGrouper(scene);
+  if (!groupOf) return items;
+  const keyed = items.map(item => ({ item, group: groupOf(item.doc) }));
+  keyed.sort((a, b) => compareOrder(a.group.order, b.group.order));
+  let last = null;
+  return keyed.map(({ item, group }) => {
+    const head = group.key !== last ? group.label : null;
+    last = group.key;
+    return { ...item, levelKey: group.key, levelHead: head };
+  });
+}
 
 /* -------------------------------------------- */
 /*  Context                                     */
@@ -67,13 +112,15 @@ export function prepareMapsContext({ collapsed, veilOpen, listOpen, altPicker })
 
   const scenes = revelationScenes().map(scene => {
     const attached = sceneAlternates(scene);
+    const multiLevel = (scene.levels?.size ?? 0) > 1;
     const used = new Set(attached.map(a => a.sight.id));
     const everyone = everyoneOf(scene);
-    const regions = sortedRegions(scene).map(r => {
+    const regions = groupByLevel(scene, sortedRegions(scene).map(r => {
       const level = revealOf(r);
       const sight = regionSight(r);
       const m = MARKERS[level];
       return {
+        doc: r,
         id: r.id,
         sceneId: scene.id,
         name: r.name,
@@ -89,13 +136,20 @@ export function prepareMapsContext({ collapsed, veilOpen, listOpen, altPicker })
           .map(s => ({ id: s.id, name: s.name, selected: s.id === sight })),
         search: r.name.toLowerCase(),
       };
-    });
+    })).map(({ doc, ...item }) => item);
     const revealedCount = regions.filter(r => r.level !== "hidden").length;
     const listing = listOpen.has(scene.id);
-    // The region list: every region of the scene as a tag, "on" when it belongs to the map.
-    const allRegions = listing ? allSortedRegions(scene).map(r => ({
-      id: r.id, sceneId: scene.id, name: r.name, color: r.color?.css ?? "#888888", on: isMapRegion(r),
-    })) : [];
+    // The region list: every region of the scene as a tag, "on" when it belongs to the map,
+    // grouped by level (each group with its own All/None) when the scene has several.
+    let allRegions = listing ? groupByLevel(scene, allSortedRegions(scene).map(r => ({
+      doc: r, id: r.id, sceneId: scene.id, name: r.name, color: r.color?.css ?? "#888888", on: isMapRegion(r),
+    }))) : [];
+    if (allRegions.some(r => r.levelHead)) {
+      const onIn = new Map();
+      for (const r of allRegions) onIn.set(r.levelKey, (onIn.get(r.levelKey) ?? true) && r.on);
+      for (const r of allRegions) if (r.levelHead) r.levelAllOn = onIn.get(r.levelKey);
+    }
+    allRegions = allRegions.map(({ doc, ...item }) => item);
     const v = veilOf(scene);
     return {
       id: scene.id,
@@ -108,12 +162,21 @@ export function prepareMapsContext({ collapsed, veilOpen, listOpen, altPicker })
       listing,
       allRegions,
       allOn: allRegions.length > 0 && allRegions.every(r => r.on),
-      alternates: attached.map(({ sight, src }) => ({
-        id: sight.id, name: sight.name, src, video: isVideo(src), icon: ALT_ICON, everyone: everyone === sight.id,
-      })),
+      // One image per Scene Level: a slot per level when the scene has several.
+      alternates: attached.map(({ sight, src, images }) => {
+        const levels = multiLevel ? scene.levels.sorted.map(l => {
+          const s = images[l.id] ?? null;
+          return { id: l.id, name: l.name, src: s, video: isVideo(s) };
+        }) : null;
+        return {
+          id: sight.id, name: sight.name, src, video: isVideo(src), icon: ALT_ICON, everyone: everyone === sight.id,
+          levels, anySrc: Object.keys(images).length > 0,
+        };
+      }),
       picking: altPicker === scene.id,
       pickable: sights.filter(s => !used.has(s.id)).map(s => ({ id: s.id, name: s.name })),
       veilOff: v.off,
+      outlines: v.gmOutline !== false,
       allRevealed: regions.length > 0 && regions.every(r => r.level === "all"),
       collapsed: collapsed.has(scene.id),
       veilOpen: veilOpen.has(scene.id),
@@ -163,7 +226,9 @@ let drawingFor = null;
 async function selectOnMap(region) {
   const scene = region?.parent;
   if (!scene) return;
-  if (scene !== canvas.scene) await scene.view();
+  // On a scene with Levels, view one the region is on (its own placeable only exists there).
+  const level = levelToView(region);
+  if (scene !== canvas.scene || level) await scene.view(level ? { level } : {});
   ui.controls?.activate({ control: "regions", tool: "select" });
   const placeable = region.object;
   if (!placeable) return;
@@ -172,6 +237,8 @@ async function selectOnMap(region) {
   if (b?.width) canvas.animatePan({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
 }
 const sightIdOf = target => target?.closest?.("[data-sight-id]")?.dataset.sightId;
+/** The Scene Level of an alternate-map slot (multi-level scenes), else undefined (the default level). */
+const levelOfSlot = target => target?.closest?.("[data-level-id]")?.dataset.levelId || undefined;
 
 /** Show a just-made alternate map with its name ready to type (opens the section if folded). */
 async function focusNewAlternate(app, id) {
@@ -233,6 +300,11 @@ export const MAPS_ACTIONS = {
     open.has(id) ? open.delete(id) : open.add(id);
     this.render();
   },
+  /** The GM's region outlines on this scene (on by default). */
+  toggleOutlines(event, target) {
+    const scene = sceneOf(target);
+    if (scene) updateVeil(scene, { gmOutline: veilOf(scene).gmOutline === false });
+  },
   veilPreset: (event, target) => updateVeil(sceneOf(target), VEIL_PRESETS[target.dataset.preset] ?? {}),
   /** GM stripes: the − / + buttons beside the size. */
   hatchSize(event, target) {
@@ -264,6 +336,15 @@ export const MAPS_ACTIONS = {
   toggleAllMapRegions(event, target) {
     const regions = sceneOf(target)?.regions.contents ?? [];
     return setMapRegions(regions, !regions.every(isMapRegion));
+  },
+  /** The same for one level group of the region list. */
+  toggleLevelMapRegions(event, target) {
+    const scene = sceneOf(target);
+    const groupOf = scene && levelGrouper(scene);
+    if (!groupOf) return;
+    const key = target.dataset.levelKey;
+    const regions = scene.regions.filter(r => groupOf(r).key === key);
+    if (regions.length) return setMapRegions(regions, !regions.every(isMapRegion));
   },
 
   /** The scene's "+": choose an alternate map to use here (or make the first one straight away). */
@@ -300,16 +381,24 @@ export const MAPS_ACTIONS = {
     if (scene && id) return setEveryone(scene, everyoneOf(scene) === id ? null : id);
   },
 
-  /** An alternate map's image on this scene: pick an image or video with Foundry's FilePicker. */
+  /**
+   * An alternate map's image on this scene (on the slot's level, if the scene has several):
+   * pick an image or video with Foundry's FilePicker.
+   */
   pickAlternate(event, target) {
-    const scene = sceneOf(target), id = sightIdOf(target);
+    const scene = sceneOf(target), id = sightIdOf(target), level = levelOfSlot(target);
     if (!scene || !id) return;
     const FilePicker = foundry.applications.apps.FilePicker.implementation;
     new FilePicker({
       type: "imagevideo",
-      current: alternateOf(scene, id) ?? "",
-      callback: path => setAlternate(scene, id, path),
+      current: alternateOf(scene, id, level) ?? "",
+      callback: path => setAlternate(scene, id, path, level),
     }).render({ force: true });
+  },
+  /** Remove an alternate map's image from one level (its seers see that level's normal map). */
+  clearAlternateLevel(event, target) {
+    const scene = sceneOf(target), id = sightIdOf(target), level = levelOfSlot(target);
+    if (scene && id && level) return setAlternate(scene, id, "", level);
   },
 
   /** Reveal every map region of the scene to everyone, or veil them all once they all are. */
@@ -434,9 +523,10 @@ export const mapsDropTarget = event => event.target.closest?.(".ib-sight-item, .
 /**
  * Image path a drop can give an illustration or alternate map, or null.
  * @param {object} data
- * @param {{scenes?: boolean}} [options] - scenes: a dropped Scene gives its map
+ * @param {{scenes?: boolean, levelName?: string}} [options] - scenes: a dropped Scene gives its
+ *   map (its level of that name, if it has one)
  */
-async function imageFromDrop(data, { scenes = false } = {}) {
+async function imageFromDrop(data, { scenes = false, levelName } = {}) {
   if (data?.type === "Tile") return data.texture?.src ?? null;     // FilePicker / tile browser
   if (data?.type === "IBCaseEntry") {
     const { getEntry } = await import("../utils/case-files.js");
@@ -445,7 +535,11 @@ async function imageFromDrop(data, { scenes = false } = {}) {
   if (!data?.uuid) return null;
   const doc = await fromUuid(data.uuid);
   if (doc?.documentName === "JournalEntryPage") return doc.type === "image" ? doc.src : null;
-  if (doc?.documentName === "Scene") return scenes ? doc.background?.src || null : null;
+  if (doc?.documentName === "Scene") {
+    if (!scenes) return null;
+    const level = levelName && doc.levels?.find(l => l.name === levelName);
+    return level?.background?.src || doc.background?.src || null;
+  }
   return doc?.img ?? null;
 }
 
@@ -466,9 +560,10 @@ export async function onMapsDrop(event, data) {
   }
 
   if (target.matches(".ib-map-alt")) {
-    const src = await imageFromDrop(data, { scenes: true });
+    const scene = sceneOf(target), level = levelOfSlot(target);
+    const src = await imageFromDrop(data, { scenes: true, levelName: level && scene?.levels?.get(level)?.name });
     if (!src) return ui.notifications.warn("Investigation Board: drop an image or a Scene (its map is used) to set this alternate map's image.");
-    return setAlternate(sceneOf(target), sightIdOf(target), src);
+    return setAlternate(scene, sightIdOf(target), src, level);
   }
 
   if (target.matches(".ib-map-thumb")) {
@@ -516,6 +611,11 @@ export function registerMapsHooks() {
   Hooks.on("createRegion", onRegion);
   Hooks.on("updateRegion", onRegion);
   Hooks.on("deleteRegion", onRegion);
+  // Scene Levels: the region list and rows are grouped by level (names, order, count).
+  const onLevel = level => { if (isRevelationScene(level.parent)) rerender(); };
+  Hooks.on("createLevel", onLevel);
+  Hooks.on("updateLevel", onLevel);
+  Hooks.on("deleteLevel", onLevel);
   const onSetting = setting => { if (setting.key === `${MODULE_ID}.sights`) rerender(); };
   Hooks.on("createSetting", onSetting);
   Hooks.on("updateSetting", onSetting);

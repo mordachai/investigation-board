@@ -16,9 +16,9 @@ import { MODULE_ID } from "../config.js";
  * - Alternate maps (world setting `sights`, so "sight" in code) are named vision layers. A
  *   user is a seer of one when the GM switched them on, or when a character they own carries
  *   its key item (matched by name, so any copy counts). A Maps scene attaches the alternate
- *   maps it uses (`revelation.alternates[sightId] = src`, "" until an image is chosen): their
- *   seers see that image instead of the scene's map, with the same tokens, tiles, lights and
- *   veil as everyone else. Scenes that don't attach one look normal to everybody.
+ *   maps it uses (`revelation.alternates[sightId] = {[levelId]: src}`, one image per Scene
+ *   Level, "" = none there): their seers see the viewed level's image instead of its map, with
+ *   the same tokens, tiles, lights and veil as everyone else. Scenes that don't attach one look normal to everybody.
  *   `revelation.everyone` (an attached alternate map's id, or null) shows that one to every
  *   player at once. Switching maps plays a Foundry scene transition (the alternate map's own,
  *   or the world default `mapsTransition`).
@@ -34,9 +34,9 @@ export const DEFAULT_VEIL = Object.freeze({
 /**
  * The GM's view of the veil (GM only; "view as players" shows the real look): in diagonal
  * stripes with the map clear between them, at this opacity. Not in the presets, so picking a
- * preset keeps them.
+ * preset keeps them. gmOutline: the GM's region outlines on this scene (Maps tab header toggle).
  */
-export const GM_HATCH_DEFAULTS = Object.freeze({ gmHatch: true, gmHatchOpacity: 0.55, gmHatchSize: 100 });
+export const GM_HATCH_DEFAULTS = Object.freeze({ gmHatch: true, gmHatchOpacity: 0.55, gmHatchSize: 100, gmOutline: true });
 /** Stripe size limits (one stripe + one gap, world px) and the step of the Maps tab buttons. */
 export const GM_HATCH_SIZE = Object.freeze({ min: 10, max: 500, step: 10 });
 export const clampHatchSize = v => Math.clamp(Math.round(Number(v) || GM_HATCH_DEFAULTS.gmHatchSize), GM_HATCH_SIZE.min, GM_HATCH_SIZE.max);
@@ -62,22 +62,70 @@ export const isVeiledScene = scene => isRevelationScene(scene) && !veilOf(scene)
 
 const altPath = id => `flags.${MODULE_ID}.revelation.alternates.${id}`;
 
-/** A sight's alternate map image on a scene (image or video path), or null (none, or not chosen yet). */
-export const alternateOf = (scene, sightId) => mapOf(scene)?.alternates?.[sightId] || null;
+/**
+ * Alternate map images are per Scene Level (v14): `alternates[sightId] = {[levelId]: src}`
+ * ("" = no image on that level: its seers see the level's normal map there). A plain string
+ * (stored before levels) is the image of the scene's initial level.
+ */
+const NO_LEVEL = "_";
+/** The level an image belongs to when none is named: the viewed one on the viewed scene, else the initial. */
+function defaultLevelId(scene) {
+  return scene?._view || scene?.initialLevel?.id || scene?.levels?.sorted?.[0]?.id || NO_LEVEL;
+}
+/** A Level of the scene from a Level, id or name; undefined = the default level. */
+export function levelIdOf(scene, level) {
+  if (level == null || level === "") return undefined;
+  if (level.documentName === "Level") return level.id;
+  return scene?.levels?.get(level)?.id ?? scene?.levels?.find(l => l.name === level)?.id;
+}
+
+/** An alternate map's images on a scene, by level id (only levels that have one). */
+export function alternateImages(scene, sightId) {
+  const v = mapOf(scene)?.alternates?.[sightId];
+  if (!v) return {};
+  if (typeof v === "string") return { [scene.initialLevel?.id || scene.levels?.sorted?.[0]?.id || NO_LEVEL]: v };
+  return Object.fromEntries(Object.entries(v).filter(([, src]) => typeof src === "string" && src));
+}
+
+/**
+ * A sight's alternate map image on a scene and level (image or video path), or null (none on
+ * that level, or not chosen yet). Level: id, default the viewed level (else the initial one).
+ * A scene with a single level uses whatever image it has, so images survive a level being
+ * replaced.
+ */
+export function alternateOf(scene, sightId, levelId) {
+  const images = alternateImages(scene, sightId);
+  const own = images[levelId ?? defaultLevelId(scene)];
+  if (own) return own;
+  if ((scene?.levels?.size ?? 0) <= 1) return Object.values(images)[0] ?? null;
+  return null;
+}
 
 /** Whether the scene uses this alternate map (attached, with or without its image). */
 export const hasAlternate = (scene, sightId) =>
   !!getSight(sightId) && mapOf(scene)?.alternates?.[sightId] !== undefined;
 
-/** The alternate maps a scene uses, in their order: `[{sight, src}]` (src null = no image yet). */
+/**
+ * The alternate maps a scene uses, in their order: `[{sight, src, images}]` (src: the image on
+ * the viewed / initial level, null = none; images: by level id, levels with one only).
+ */
 export function sceneAlternates(scene) {
-  return getSights().filter(s => hasAlternate(scene, s.id)).map(sight => ({ sight, src: alternateOf(scene, sight.id) }));
+  return getSights().filter(s => hasAlternate(scene, s.id))
+    .map(sight => ({ sight, src: alternateOf(scene, sight.id), images: alternateImages(scene, sight.id) }));
 }
 
-/** Attach an alternate map to a scene with this image (null/"" = attached, image not chosen yet). */
-export function setAlternate(scene, sightId, src) {
+/**
+ * Attach an alternate map to a scene with this image on a level (null/"" = attached, no image
+ * there). Level: id, default the viewed level on the viewed scene, else the initial one.
+ */
+export function setAlternate(scene, sightId, src, levelId) {
   if (!isGM() || !scene || !getSight(sightId)) return;
-  return scene.update({ [altPath(sightId)]: src || "" });
+  const images = alternateImages(scene, sightId);
+  const id = levelId ?? defaultLevelId(scene);
+  // One level: it has a single image, so blank any other (one stored under a replaced level).
+  if ((scene.levels?.size ?? 0) <= 1) for (const k of Object.keys(images)) images[k] = "";
+  images[id] = src || "";
+  return scene.update({ [altPath(sightId)]: images });
 }
 
 /** Attach an alternate map to a scene (keeps its image if it already has one). */
@@ -209,16 +257,28 @@ export function nextReveal(region) {
 }
 
 /**
- * Pan to a region. The GM switches to its scene if needed; players only reach regions
- * revealed to them on the scene they're viewing.
+ * The level to view to see a region: undefined when it's on the level already viewed (or
+ * the scene has no levels), else its lowest level.
+ */
+export function levelToView(region) {
+  const scene = region.parent;
+  if (scene === canvas.scene && onViewedLevel(region)) return undefined;
+  const level = scene.levels?.sorted?.find(l => region.includedInLevel?.(l.id));
+  return level && level.id !== canvas.level?.id ? level.id : undefined;
+}
+
+/**
+ * Pan to a region. The GM switches to its scene (and level) if needed; players only reach
+ * regions revealed to them on the scene and level they're viewing.
  * @returns {Promise<boolean>} Whether it panned
  */
 export async function panToRegion(region) {
   const scene = region?.parent;
   if (!scene) return false;
-  if (scene !== canvas.scene) {
-    if (!isGM()) return false;
-    await scene.view();
+  if (!isGM() && (scene !== canvas.scene || !onViewedLevel(region))) return false;
+  if (isGM()) {
+    const level = levelToView(region);
+    if (scene !== canvas.scene || level) await scene.view(level ? { level } : {});
   }
   if (!isGM() && isVeiledScene(scene) && !isRevealedToViewer(region)) return false;
   const b = region.bounds;
@@ -451,7 +511,7 @@ export function viewerAlternate(scene) {
 /*  Veil test (placeable visibility)            */
 /* -------------------------------------------- */
 
-let regionCache = null;   // {sceneId, revealed, veiled} map regions, for this client
+let regionCache = null;   // {sceneId, levelId, revealed, veiled} map regions, for this client
 
 export function invalidateViewer() {
   mySights = null;
@@ -459,16 +519,31 @@ export function invalidateViewer() {
 }
 
 /**
+ * Whether a region is on the level this client is viewing (Foundry v14 Scene Levels): a region
+ * set to some levels only covers, reveals or shows its illustration on those levels; one with
+ * no levels set is on every level. Always true for a scene that isn't the one being viewed.
+ */
+export function onViewedLevel(region) {
+  const scene = region.parent;
+  if (!scene?._view || typeof region.includedInLevel !== "function") return true;
+  return region.includedInLevel(scene._view);
+}
+
+/**
  * This client's map regions on a scene, split into revealed and veiled. Only map regions
  * are veiled: the rest of the scene is never covered. Where a revealed and a veiled region
- * overlap, the revealed one wins.
+ * overlap, the revealed one wins. Only the regions on the viewed level count.
  * @returns {{revealed: Region[], veiled: Region[]}}
  */
 export function viewerRegions(scene) {
-  if (regionCache?.sceneId !== scene.id) {
+  const levelId = scene._view ?? null;
+  if (regionCache?.sceneId !== scene.id || regionCache.levelId !== levelId) {
     const revealed = [], veiled = [];
-    for (const region of mapRegions(scene)) (isRevealedToViewer(region) ? revealed : veiled).push(region);
-    regionCache = { sceneId: scene.id, revealed, veiled };
+    for (const region of mapRegions(scene)) {
+      if (!onViewedLevel(region)) continue;
+      (isRevealedToViewer(region) ? revealed : veiled).push(region);
+    }
+    regionCache = { sceneId: scene.id, levelId, revealed, veiled };
   }
   return regionCache;
 }

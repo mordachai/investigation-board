@@ -2,7 +2,7 @@ import { MODULE_ID } from "../config.js";
 import { requestGlobalRedraw } from "./connection-manager.js";
 import { boardNotes } from "./board.js";
 import {
-  isRevelationScene, isVeiledScene, veilOf, regionImage, showsArt, isVeiledAt, isVeiledForViewer, viewerRegions,
+  isRevelationScene, isVeiledScene, veilOf, regionImage, showsArt, isVeiledAt, isVeiledForViewer, viewerRegions, onViewedLevel,
   invalidateViewer, getGMView, anySightItem, viewerAlternate, transitionOf, clampHatchSize,
 } from "../utils/revelation.js";
 
@@ -172,7 +172,7 @@ function buildVeil(scene) {
   root.alpha = hatched ? Math.clamp(Number(cfg.gmHatchOpacity) || 0, 0, 1) : gm ? GM_VEIL_ALPHA : 1;
   canvas.interface.addChild(root);
   let outline = null;
-  if (gm) {
+  if (gm && cfg.gmOutline !== false) {
     outline = canvas.interface.addChild(new PIXI.Graphics());
     outline.eventMode = "none";
     outline.zIndex = -999;   // just above the veil, still under the other interface layers
@@ -358,7 +358,7 @@ async function buildArt(scene, gen) {
   const alt = viewerAlternate(scene);
   const prev = shownAlt?.sceneId === scene.id ? shownAlt : null;
   const changed = !!prev && prev.src !== (alt?.src ?? null);
-  const regions = scene.regions.filter(showsArt);
+  const regions = scene.regions.filter(r => onViewedLevel(r) && showsArt(r));   // this level's only
 
   const [altTex, fromTex, ...textures] = await Promise.all([
     alt ? loadTex(alt.src) : null,

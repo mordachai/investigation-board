@@ -74,6 +74,7 @@
                 <a class="ib-case-tool ib-case-hover" data-action="resetScene" data-ib-tip="Veil all"><i class="fa-solid fa-arrow-rotate-left"></i></a>
                 {{/if}}
                 <a class="ib-case-tool {{#if this.veilOpen}}active{{/if}}" data-action="toggleVeilPanel" data-ib-tip="{{#if this.veilOff}}Veil look (off){{else}}Veil look{{/if}}"><i class="fa-solid fa-sliders"></i></a>
+                <a class="ib-case-tool {{#if this.outlines}}active{{/if}}" data-action="toggleOutlines" data-ib-tip="{{#if this.outlines}}Hide outlines{{else}}Show outlines{{/if}}" aria-label="Region outlines" aria-pressed="{{#if this.outlines}}true{{else}}false{{/if}}"><i class="fa-solid fa-vector-square"></i></a>
                 <a class="ib-case-tool" data-action="addRegion" data-ib-tip="Add region" aria-label="Add region"><i class="fa-regular fa-game-board"></i></a>
                 <a class="ib-case-tool {{#if this.listing}}active{{/if}}" data-action="toggleRegionList" data-ib-tip="List regions" aria-label="List regions"><i class="fa-solid fa-list-check"></i></a>
                 <a class="ib-case-tool ib-case-hover" data-action="makeSceneMacros" data-ib-tip="Scene macros"><i class="fa-solid fa-code"></i></a>
@@ -92,12 +93,27 @@
             {{#if this.alternates.length}}
             <div class="ib-map-alts">
                 {{#each this.alternates}}
+                {{#if this.levels}}
+                <div class="ib-map-alt-group {{#unless this.anySrc}}is-empty{{/unless}} {{#if this.everyone}}is-everyone{{/if}}" data-sight-id="{{this.id}}">
+                    <span class="ib-map-alt-group-name"><i class="fa-solid {{this.icon}}"></i> {{this.name}}</span>
+                    {{#if this.anySrc}}<a class="ib-map-alt-all {{#if this.everyone}}active{{/if}}" data-action="toggleEveryone" data-ib-tip="{{#if this.everyone}}Shown to everyone{{else}}Show to everyone{{/if}}"><i class="fa-solid fa-users"></i></a>{{/if}}
+                    {{#each this.levels}}
+                    <div class="ib-map-alt is-level {{#unless this.src}}is-empty{{/unless}}" data-level-id="{{this.id}}" data-action="pickAlternate" data-ib-tip="{{#if this.src}}Click or drop to change{{else}}Normal map here · click or drop one{{/if}}">
+                        {{#if this.src}}{{#if this.video}}<video src="{{this.src}}" muted preload="metadata"></video>{{else}}<img src="{{this.src}}" alt="">{{/if}}{{else}}<i class="fa-solid fa-stairs"></i>{{/if}}
+                        <span>{{this.name}}</span>
+                        {{#if this.src}}<a class="ib-map-alt-clear" data-action="clearAlternateLevel" data-ib-tip="Clear this level"><i class="fa-solid fa-xmark"></i></a>{{/if}}
+                    </div>
+                    {{/each}}
+                    <a class="ib-map-alt-clear ib-map-alt-detach" data-action="detachAlternate" data-ib-tip="Remove from scene"><i class="fa-solid fa-xmark"></i></a>
+                </div>
+                {{else}}
                 <div class="ib-map-alt {{#unless this.src}}is-empty{{/unless}} {{#if this.everyone}}is-everyone{{/if}}" data-sight-id="{{this.id}}" data-action="pickAlternate" data-ib-tip="{{#if this.src}}Click or drop to change{{else}}No map yet · click or drop one{{/if}}">
                     {{#if this.src}}<a class="ib-map-alt-all {{#if this.everyone}}active{{/if}}" data-action="toggleEveryone" data-ib-tip="{{#if this.everyone}}Shown to everyone{{else}}Show to everyone{{/if}}"><i class="fa-solid fa-users"></i></a>{{/if}}
                     {{#if this.src}}{{#if this.video}}<video src="{{this.src}}" muted preload="metadata"></video>{{else}}<img src="{{this.src}}" alt="">{{/if}}{{else}}<i class="fa-solid {{this.icon}}"></i>{{/if}}
                     <span>{{this.name}}</span>
                     <a class="ib-map-alt-clear" data-action="detachAlternate" data-ib-tip="Remove from scene"><i class="fa-solid fa-xmark"></i></a>
                 </div>
+                {{/if}}
                 {{/each}}
             </div>
             {{/if}}
@@ -136,6 +152,8 @@
                 {{#if this.allRegions.length}}
                 <a class="ib-chip is-all" data-action="toggleAllMapRegions">{{#if this.allOn}}None{{else}}All{{/if}}</a>
                 {{#each this.allRegions}}
+                {{#if this.levelHead}}<div class="ib-map-level-head"><i class="fa-solid fa-stairs"></i> {{this.levelHead}}
+                    <a class="ib-chip is-all" data-action="toggleLevelMapRegions" data-level-key="{{this.levelKey}}">{{#if this.levelAllOn}}None{{else}}All{{/if}}</a></div>{{/if}}
                 <span class="ib-chip ib-region-tag {{#if this.on}}is-on{{/if}}" data-region-id="{{this.id}}" data-scene-id="{{this.sceneId}}" style="--ib-chip-color: {{this.color}}">
                     <a class="ib-region-dot" data-action="toggleMapRegion" data-ib-tip="{{#if this.on}}On the map{{else}}Add to the map{{/if}}" aria-label="{{#if this.on}}On the map{{else}}Add to the map{{/if}}" aria-pressed="{{#if this.on}}true{{else}}false{{/if}}"></a>
                     <a class="ib-region-name" data-action="selectRegion" data-ib-tip="Select on map">{{this.name}}</a>
@@ -149,6 +167,7 @@
 
             <ol class="ib-case-entries">
                 {{#each this.regions}}
+                {{#if this.levelHead}}<li class="ib-map-level-head" data-level-key="{{this.levelKey}}"><i class="fa-solid fa-stairs"></i> {{this.levelHead}}</li>{{/if}}
                 <li class="ib-case-entry ib-map-region {{#if (eq this.level 'all')}}is-revealed{{/if}} {{#if (eq this.level 'seers')}}is-partial{{/if}}" data-region-id="{{this.id}}" data-scene-id="{{this.sceneId}}" data-search="{{this.search}}">
                     <a class="ib-case-discovery{{this.marker.cls}}" data-action="cycleReveal" data-ib-tip="{{this.marker.hint}}" aria-label="{{this.marker.hint}}"><i class="fa-solid {{this.marker.icon}}"></i></a>
                     <div class="ib-case-thumb ib-map-thumb" draggable="true" data-action="pickImage" style="--ib-region-color: {{this.color}}" data-ib-tip="Illustration · click or drop">

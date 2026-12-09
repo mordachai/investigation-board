@@ -9,7 +9,7 @@ import {
 } from "./utils/case-files.js";
 import {
   REVEAL_LEVELS, VEIL_PRESETS, revelationScenes, isRevelationScene, addMapScene, removeMapScene, veilOf, updateVeil,
-  alternateOf, setAlternate, sceneAlternates, attachAlternate, detachAlternate, everyoneOf, setEveryone,
+  alternateOf, setAlternate, sceneAlternates, levelIdOf, attachAlternate, detachAlternate, everyoneOf, setEveryone,
   transitionTypes, defaultTransition,
   sortedRegions, isMapRegion, setMapRegions, revealOf, regionSight, regionImage, setReveal, cycleReveal, resetMaps, panToRegion,
   setRegionSight, setRegionImage, getSights, getSight, createSight, updateSight, removeSight,
@@ -296,26 +296,42 @@ const alternates = {
   /** Whether a user's character carries its key item. */
   carries: (target, user = game.user) => { const s = sightOf(target); return !!s && holdsSightItem(userOf(user), s); },
 
-  /** @returns {{id: string, name: string, src: string|null}[]} The alternate maps a scene uses (src null = no image yet). */
-  onScene: scene => sceneAlternates(sceneOf(scene)).map(({ sight, src }) => ({ id: sight.id, name: sight.name, src })),
+  /**
+   * The alternate maps a scene uses. Images are per Scene Level: `src` is the one on the viewed
+   * level (another scene: its initial level), null = none there; `images` = {levelId: src}.
+   * @returns {{id: string, name: string, src: string|null, images: object}[]}
+   */
+  onScene: scene => sceneAlternates(sceneOf(scene))
+    .map(({ sight, src, images }) => ({ id: sight.id, name: sight.name, src, images: { ...images } })),
 
-  /** @returns {string|null} Its image on a scene (null: not used there, or no image yet). */
-  image: (scene, target) => { const s = sightOf(target); return s ? alternateOf(sceneOf(scene), s.id) : null; },
+  /**
+   * @param {{level?: Level|string}} [options] - a Level, id or name (default: the viewed level,
+   *   another scene: its initial level)
+   * @returns {string|null} Its image on a scene and level (null: not used there, or no image there).
+   */
+  image: (scene, target, { level } = {}) => {
+    const s = sightOf(target), sc = sceneOf(scene);
+    return s && sc ? alternateOf(sc, s.id, levelIdOf(sc, level)) : null;
+  },
 
   /**
    * Use it on a scene, optionally with its image there. GM only.
    * @param {*} scene
    * @param {*} target - id or name
    * @param {string|Scene} [src] - image/video path, or a Scene whose map is used; omitted keeps the current one
+   * @param {{level?: Level|string}} [options] - the level the image is for (default as in `image()`)
    */
-  attach(scene, target, src) {
+  attach(scene, target, src, { level } = {}) {
     const s = sightOf(target), sc = sceneOf(scene);
     if (!s || !sc) return;
-    return src === undefined ? attachAlternate(sc, s.id) : setAlternate(sc, s.id, srcOf(src));
+    return src === undefined ? attachAlternate(sc, s.id) : setAlternate(sc, s.id, srcOf(src), levelIdOf(sc, level));
   },
 
-  /** Set its image on a scene (uses it there if it wasn't). null = no image (its seers see the normal map). GM only. */
-  setImage: (scene, target, src) => alternates.attach(scene, target, src ?? null),
+  /**
+   * Set its image on a scene and level (uses it there if it wasn't). null = no image there (its
+   * seers see that level's normal map). GM only.
+   */
+  setImage: (scene, target, src, options) => alternates.attach(scene, target, src ?? null, options),
 
   /** @returns {string|null} The id of the alternate map every player sees on a scene, or null. */
   everyone: scene => everyoneOf(sceneOf(scene)),

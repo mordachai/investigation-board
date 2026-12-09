@@ -254,8 +254,8 @@ function setLinkTip(el, tip) {
     : tip;
 }
 
-/** The scene's alternate maps that have an image there (the ones that can be shown to everyone). */
-const showableAlternates = scene => sceneAlternates(scene).filter(a => a.src);
+/** The scene's alternate maps that have an image there, on any level (the ones that can be shown to everyone). */
+const showableAlternates = scene => sceneAlternates(scene).filter(a => Object.keys(a.images).length);
 
 /** A map control: the scene's reveal count and the alternate map everyone sees. */
 function updateMapControl(el) {
@@ -540,7 +540,7 @@ function openAltMenu(el, button) {
   if (!scene) return;
   const current = everyoneOf(scene);
   const choices = [{ id: null, name: "Normal map", src: scene.thumb || scene.background?.src }, ...showableAlternates(scene)
-    .map(({ sight, src }) => ({ id: sight.id, name: sight.name, src }))];
+    .map(({ sight, src, images }) => ({ id: sight.id, name: sight.name, src: src || Object.values(images)[0] }))];
 
   const menu = document.createElement("div");
   menu.className = "ib-alt-menu";

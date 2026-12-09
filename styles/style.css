@@ -3448,6 +3448,31 @@ input.ib-case-group-name {
 .ib-map-alt-clear { visibility: hidden; opacity: 0.5; font-size: 10px; }
 .ib-map-alt:hover .ib-map-alt-clear { visibility: visible; }
 .ib-map-alt-clear:hover { opacity: 1; }
+
+/* Scenes with several Levels: one group per alternate map, a slot per level inside. A level
+   without an image is normal (its seers see that level's own map), so it's muted, not red;
+   the group turns red only while no level has an image. */
+.ib-map-alt-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 6px 2px 5px;
+  border: 1px solid transparent;
+  border-left: 3px solid var(--ib-case-partial);
+  border-radius: 4px;
+  background: var(--ib-case-row);
+}
+.ib-map-alt-group-name { display: flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
+.ib-map-alt-group-name > i { color: var(--ib-case-partial); }
+.ib-map-alt-group.is-empty { border-style: dashed; border-color: #d9534f; border-left: 3px solid #d9534f; background: none; color: #d9534f; }
+.ib-map-alt-group.is-empty .ib-map-alt-group-name > i { color: #d9534f; }
+.ib-map-alt-group.is-everyone { border-color: var(--ib-case-accent); box-shadow: inset 0 0 0 1px var(--ib-case-accent); }
+.ib-map-alt-group:hover > .ib-map-alt-detach { visibility: visible; }
+.ib-map-alt.is-level { height: 24px; padding-right: 6px; border-left-width: 1px; border-left-color: var(--ib-edge); background: var(--ib-panel); }
+.ib-map-alt.is-level.is-empty { border: 1px dashed var(--ib-faint); background: none; color: var(--ib-muted); }
+.ib-map-alt.is-level.is-empty > i { color: var(--ib-muted); font-size: 10px; }
 .ib-map-presets button.active { background: var(--ib-case-accent); border-color: var(--ib-case-accent); color: #fff; }
 .theme-dark .ib-map-presets button.active { color: #1b1b1b; }
 
@@ -3475,6 +3500,28 @@ input.ib-case-group-name {
   overflow-y: auto;
 }
 .ib-map-region-list .ib-chip.is-all { border-style: dashed; }
+
+/* Level headings (Foundry Scene Levels, only on scenes with several): a full-width line in the
+   region list (with its own All/None chip) and across the region grid. */
+.ib-map-level-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ib-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.ib-map-level-head > i { font-size: 10px; opacity: 0.8; }
+.ib-map-region-list .ib-map-level-head { flex-basis: 100%; margin-top: 2px; }
+.ib-map-region-list .ib-map-level-head .ib-chip { margin-left: 2px; text-transform: none; letter-spacing: 0; font-weight: normal; }
+.ib-map-scene .ib-case-entries .ib-map-level-head {
+  grid-column: 1 / -1;
+  padding: 3px 2px 1px;
+  border-bottom: 1px solid var(--ib-edge);
+}
+.ib-map-scene .ib-case-entries .ib-map-level-head[hidden] { display: none; }
 .ib-region-tag { padding-left: 4px; max-width: 100%; }
 .ib-region-tag.is-on { box-shadow: none; }
 .ib-region-dot {

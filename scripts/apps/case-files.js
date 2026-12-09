@@ -295,6 +295,12 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
     for (const row of this.element.querySelectorAll(".ib-case-entry")) {
       row.hidden = !!q && !row.dataset.search.includes(q);
     }
+    // Maps tab level headings: hidden while the filter hides every region row under them.
+    for (const head of this.element.querySelectorAll(".ib-case-entries > .ib-map-level-head")) {
+      let row = head.nextElementSibling, any = false;
+      for (; row && !row.classList.contains("ib-map-level-head"); row = row.nextElementSibling) any ||= !row.hidden;
+      head.hidden = !any;
+    }
     for (const sec of this.element.querySelectorAll(".ib-case-group")) {
       const name = sec.querySelector(".ib-case-group-name")?.value ?? sec.dataset.search ?? "";
       const anyRow = sec.querySelector(".ib-case-entry:not([hidden])");
