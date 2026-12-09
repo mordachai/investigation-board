@@ -1,4 +1,5 @@
-import { MODULE_ID, SOCKET_NAME, VIDEO_EXTENSIONS, DEFAULT_STAMP_TINT, FONTS } from "../config.js";
+import { MODULE_ID, SOCKET_NAME, VIDEO_EXTENSIONS, DEFAULT_STAMP_TINT, FONTS, DOC_BACKGROUNDS } from "../config.js";
+import { listItems, listStyleOf, toggleListItem } from "../utils/list-note.js";
 import { isBoardActive, getBoardLayer } from "./board.js";
 import { collaborativeUpdate, collaborativeDelete, socket, activeGlobalSounds, activeVideoBroadcasts } from "../utils/socket-handler.js";
 import { truncateText, resolvePinImage, getAvailablePinFiles, pickPinFileForDrawing, resolveStampImage, getAvailableStampFiles, getActiveTheme, resolveInk, openDocument, mediaModeOf } from "../utils/helpers.js";
@@ -78,6 +79,14 @@ export class CustomDrawing extends Drawing {
     this.photoImageSprite = null;
     this.photoMask = null;
     this.stampSprite = null;
+    // List notes: title/items/markers in one container, a hover band, and the
+    // clickable rows (note-local coordinates) from the last layout.
+    this.listContainer = null;
+    this.listHover = null;
+    this._listRows = [];
+    this._listHoverKey = null;
+    this._listToggleTimer = null;
+    this._listSuppressUntil = 0;
   }
 
   /**
@@ -189,8 +198,9 @@ export class CustomDrawing extends Drawing {
     const noteData = this.document.flags?.[MODULE_ID];
     if (!noteData?.type) return;
 
-    // Grab cursor over a note the user can move (pins set their own in updatePins()).
-    this.cursor = this.isInteractable ? "grab" : null;
+    // Grab cursor over a note the user can move (pins set their own in updatePins()),
+    // a pointer over a list item (a click ticks it off).
+    this.cursor = this.isInteractable ? (this._listHoverKey ? "pointer" : "grab") : null;
 
     // Handout keeps full controls — leave Foundry's defaults untouched.
     if (noteData.type === "handout") return;
@@ -256,12 +266,83 @@ export class CustomDrawing extends Drawing {
       this.mouseInteractionManager.permissions.clickRight = () => true;
       this.mouseInteractionManager.permissions.clickRight2 = () => true;
     }
+    // List notes: track the item under the pointer (hover band + pointer cursor).
+    // Registered once per placeable; the handler checks the type on each call.
+    if (!this._ibListMoveBound) {
+      this._ibListMoveBound = true;
+      this.on("pointermove", event => this._onListPointerMove(event));
+    }
+  }
+
+  /* -------------------------------------------- */
+  /*  List notes: hover and tick off               */
+  /* -------------------------------------------- */
+
+  /** The list row under a screen point, or null. */
+  _listRowAt(globalPoint) {
+    if (this.document.flags?.[MODULE_ID]?.type !== "list" || !this._listRows?.length) return null;
+    if (!this.shape || this.shape.destroyed || !globalPoint) return null;
+    const p = this.shape.toLocal(globalPoint);
+    return this._listRows.find(r => p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y < r.bottom) ?? null;
+  }
+
+  _onListPointerMove(event) {
+    if (this.document.flags?.[MODULE_ID]?.type !== "list") return;
+    const dragging = this.mouseInteractionManager?.isDragging;
+    const key = (!dragging && this.isInteractable) ? (this._listRowAt(event.global)?.key ?? null) : null;
+    if (key === this._listHoverKey) return;
+    this._listHoverKey = key;
+    this._drawListHover();
+    this.cursor = this.isInteractable ? (key ? "pointer" : "grab") : null;
+  }
+
+  _onHoverOut(event, options) {
+    if (this._listHoverKey) {
+      this._listHoverKey = null;
+      this._drawListHover();
+    }
+    return super._onHoverOut(event, options);
+  }
+
+  /** The faint band behind the hovered item. */
+  _drawListHover() {
+    const g = this.listHover;
+    if (!g || g.destroyed) return;
+    g.clear();
+    const row = this._listHoverKey && this._listRows.find(r => r.key === this._listHoverKey);
+    if (!row) return;
+    g.beginFill(resolveInk(this.document.flags[MODULE_ID]?.textColor), 0.08);
+    g.drawRoundedRect(row.left, row.top, row.right - row.left, row.bottom - row.top, 6);
+    g.endFill();
+  }
+
+  /**
+   * A click (no drag) on a list item ticks it off for everyone. Delayed a little, so the
+   * two clicks of a double-click (which opens the preview) don't tick it twice.
+   */
+  _onUnclickLeft(event) {
+    const result = super._onUnclickLeft(event);
+    if (this.document.flags?.[MODULE_ID]?.type === "list" && !event.shiftKey && Date.now() > this._listSuppressUntil) {
+      const row = this._listRowAt(event.global);
+      if (row) {
+        clearTimeout(this._listToggleTimer);
+        this._listToggleTimer = setTimeout(() => {
+          this._listToggleTimer = null;
+          if (!this.destroyed) toggleListItem(this.document, row.key);
+        }, 250);
+      }
+    }
+    return result;
   }
 
   /**
    * Override double-click to open the larger preview instead of the edit sheet.
    */
   _onClickLeft2(event) {
+    // A double-click on a list item doesn't tick it (see _onUnclickLeft)
+    clearTimeout(this._listToggleTimer);
+    this._listToggleTimer = null;
+    this._listSuppressUntil = Date.now() + 400;
     const noteData = this.document.flags?.[MODULE_ID];
     if (noteData?.type === "pin") return;
     if (noteData?.type) {
@@ -547,6 +628,7 @@ export class CustomDrawing extends Drawing {
         { id: 'sticky',   label: 'Sticky Note',  icon: 'fas fa-sticky-note' },
         { id: 'photo',    label: 'Photo Note',   icon: 'fa-solid fa-camera-polaroid' },
         { id: 'index',    label: 'Index Card',   icon: 'fa-regular fa-subtitles' },
+        { id: 'list',     label: 'List',         icon: 'fa-solid fa-list-check' },
         { id: 'handout',  label: 'Handout',      icon: 'fas fa-image' },
         { id: 'media',    label: 'Audio Note',   icon: 'fas fa-cassette-tape' },
       ];
@@ -889,7 +971,7 @@ export class CustomDrawing extends Drawing {
       menu.appendChild(frameOption);
     }
 
-    const STAMPABLE_TYPES = ["photo", "document", "index", "handout"];
+    const STAMPABLE_TYPES = ["photo", "document", "index", "handout", "list"];
     if (STAMPABLE_TYPES.includes(noteData.type)) {
       const stampItem = document.createElement('div');
       stampItem.classList.add('ib-context-menu-item', 'ib-has-submenu');
@@ -1079,7 +1161,7 @@ export class CustomDrawing extends Drawing {
   }
 
   async _loadStampTexture(noteData) {
-    const STAMPABLE_TYPES = ["photo", "document", "index", "handout"];
+    const STAMPABLE_TYPES = ["photo", "document", "index", "handout", "list"];
     const stamp = noteData.stamp;
 
     if (!STAMPABLE_TYPES.includes(noteData.type) || !stamp?.key) {
@@ -1182,6 +1264,22 @@ export class CustomDrawing extends Drawing {
         this.docBodyText.destroy();
         this.docBodyText = null;
       }
+    }
+
+    // Destroy list-only sprites when the note is no longer a list
+    if (noteData.type !== "list" && this.listContainer) {
+      this.listContainer.parent?.removeChild(this.listContainer);
+      if (!this.listContainer.destroyed) this.listContainer.destroy({ children: true });
+      this.listContainer = null;
+      this.listHover = null;
+      this._listRows = [];
+      this._listHoverKey = null;
+    }
+
+    // LIST NOTE LAYOUT (white paper, centred title, ticked-off items)
+    if (noteData.type === "list") {
+      await this._drawListNote(noteData);
+      return;
     }
 
     const isPhoto = noteData.type === "photo";
@@ -1756,6 +1854,217 @@ export class CustomDrawing extends Drawing {
       const photoTextOffset = height * (25 / 290);
       this.noteText.position.set(width / 2, isPhoto ? height - photoTextOffset : height / 2);
     }
+
+    await this._loadStampTexture(noteData);
+  }
+
+  /**
+   * List note: the theme's white paper, a centred title, then the items with their
+   * marker (bullet, box or number). Done items are struck through (bullets, numbers)
+   * or get a check in their box. The text shrinks to fit the page; past the minimum
+   * size the rest is cut with "+N more". Rows are kept in `_listRows` for hover/click.
+   */
+  async _drawListNote(noteData) {
+    const W = this.document.shape.width || 600;
+    const H = this.document.shape.height || 780;
+
+    // Sprites of other layouts
+    if (this.photoImageSprite) {
+      this.photoImageSprite.parent?.removeChild(this.photoImageSprite);
+      if (!this.photoImageSprite.destroyed) this.photoImageSprite.destroy();
+      this.photoImageSprite = null;
+    }
+    if (this.photoMask) this.photoMask.visible = false;
+    if (this.noteText) this.noteText.visible = false;
+
+    // Background + shadow: the active theme's white paper
+    const bgImage = (getActiveTheme().docBackgrounds?.whitepaper ?? DOC_BACKGROUNDS.whitepaper).path;
+    if (!this.bgSprite) {
+      this.bgSprite = new PIXI.Sprite();
+      this.shape.addChild(this.bgSprite);
+    }
+    if (!this.bgShadow) {
+      this.bgShadow = new PIXI.Sprite();
+      this.shape.addChildAt(this.bgShadow, 0);
+    }
+    try {
+      const texture = await PIXI.Assets.load(bgImage);
+      if (texture) {
+        if (this.bgShadow && !this.bgShadow.destroyed) {
+          this.bgShadow.texture = texture;
+          this.bgShadow.width = W;
+          this.bgShadow.height = H;
+          try { this.bgShadow.tint = 0x000000; } catch(e) {}
+          this.bgShadow.alpha = 0.35;
+          this.bgShadow.position.set(8, 8);
+          applyCachedBlurFilter(this.bgShadow, 4);
+        }
+        if (this.bgSprite && !this.bgSprite.destroyed) {
+          this.bgSprite.texture = texture;
+          this.bgSprite.width = W;
+          this.bgSprite.height = H;
+          this.bgSprite.tint = 0xFFFFFF;
+        }
+      }
+    } catch (err) {
+      warnTextureLoadFailedOnce("list background", bgImage, err);
+    }
+
+    await this._loadPinTexture(noteData);
+    if (!this.shape || this.shape.destroyed) return;
+
+    // Fresh container for this layout (cheap: a few Text objects per refresh)
+    if (!this.listContainer || this.listContainer.destroyed) {
+      this.listContainer = new PIXI.Container();
+    }
+    if (this.listContainer.parent !== this.shape) this.shape.addChild(this.listContainer);
+    for (const child of this.listContainer.removeChildren()) child.destroy({ children: true, texture: true });
+    this.listHover = new PIXI.Graphics();
+    this.listContainer.addChild(this.listHover);
+
+    const font = noteData.font || game.settings.get(MODULE_ID, "font");
+    const ink = resolveInk(noteData.textColor);
+    const style = listStyleOf(noteData);
+    const items = listItems(noteData);
+    const title = String(noteData.title ?? "").trim();
+
+    // Same size scale as index cards: anchored to the index width setting, not the
+    // note's own width, so scaling the note gives room without changing the text size.
+    const refW = game.settings.get(MODULE_ID, "indexNoteWidth") || 600;
+    const fontBoost = font === "Caveat" ? 1.6 : 1.0;
+    const nominal = (refW / 200) * (noteData.fontSize || 9) * fontBoost;
+
+    const marginX = Math.round(W * 0.09);
+    const top = Math.round(Math.max(55, H * 0.075));   // below the pin
+    const bottom = Math.round(H * 0.06);
+    const contentW = W - marginX * 2;
+    const avail = H - top - bottom;
+
+    const layoutAt = (size) => {
+      const titleStyle = new PIXI.TextStyle({
+        fontFamily: font, fontSize: size * 1.35, fill: ink,
+        wordWrap: true, wordWrapWidth: contentW, align: "center",
+      });
+      const markerStyle = new PIXI.TextStyle({ fontFamily: font, fontSize: size, fill: ink });
+      let markerW;
+      if (style === "numbered") markerW = PIXI.TextMetrics.measureText(`${Math.max(items.length, 1)}.`, markerStyle).width;
+      else if (style === "boxes") markerW = size * 0.8;
+      else markerW = PIXI.TextMetrics.measureText("•", markerStyle).width;
+      const gap = size * 0.5;
+      const bodyStyle = new PIXI.TextStyle({
+        fontFamily: font, fontSize: size, fill: ink,
+        wordWrap: true, wordWrapWidth: Math.max(20, contentW - markerW - gap), align: "left",
+        breakWords: true,
+      });
+      const titleM = title ? PIXI.TextMetrics.measureText(title, titleStyle) : null;
+      const titleH = titleM ? titleM.height + size * 0.8 : 0;
+      const spacing = size * 0.45;
+      const metrics = items.map(i => PIXI.TextMetrics.measureText(i.text, bodyStyle));
+      const total = titleH + metrics.reduce((s, m) => s + m.height, 0) + spacing * Math.max(0, items.length - 1);
+      return { size, titleStyle, markerStyle, bodyStyle, markerW, gap, titleM, titleH, spacing, metrics, total };
+    };
+
+    // Shrink to fit, down to 45% of the chosen size
+    const minSize = nominal * 0.45;
+    let L = layoutAt(nominal);
+    for (let i = 0; i < 12 && L.total > avail && L.size > minSize; i++) {
+      L = layoutAt(Math.max(minSize, L.size * Math.max(0.8, Math.min(0.97, Math.sqrt(avail / L.total)))));
+    }
+
+    // Still too long at the minimum size: keep what fits and say how many are left
+    let shown = items.length;
+    if (L.total > avail) {
+      const moreH = L.size * 1.4;
+      let y = L.titleH;
+      shown = 0;
+      for (const m of L.metrics) {
+        if (y + m.height + moreH > avail) break;
+        y += m.height + L.spacing;
+        shown++;
+      }
+    }
+
+    // Title
+    let y = top;
+    if (L.titleM) {
+      const titleText = new PIXI.Text(title, L.titleStyle);
+      titleText.anchor.set(0.5, 0);
+      titleText.position.set(W / 2, y);
+      this.listContainer.addChild(titleText);
+      y += L.titleH;
+    }
+
+    // Items
+    const lineW = Math.max(1.5, L.size * 0.08);
+    const textX = marginX + L.markerW + L.gap;
+    const marks = new PIXI.Graphics();   // boxes, checks and strike lines, over the text
+    const rows = [];
+    for (let i = 0; i < shown; i++) {
+      const item = items[i];
+      const m = L.metrics[i];
+      const lineH = m.lineHeight;
+
+      if (style === "boxes") {
+        const b = L.size * 0.72;
+        const bx = marginX;
+        const by = y + (lineH - b) / 2;
+        marks.lineStyle(lineW, ink, 1);
+        marks.drawRect(bx, by, b, b);
+        if (item.done) {
+          // A hand-drawn check that overshoots the box a little
+          marks.lineStyle(lineW * 1.6, ink, 1);
+          marks.moveTo(bx + b * 0.15, by + b * 0.5);
+          marks.lineTo(bx + b * 0.42, by + b * 0.82);
+          marks.lineTo(bx + b * 1.05, by - b * 0.2);
+        }
+      } else {
+        const marker = new PIXI.Text(style === "numbered" ? `${item.number}.` : "•", L.markerStyle);
+        if (style === "numbered") {
+          marker.anchor.set(1, 0);
+          marker.position.set(marginX + L.markerW, y);
+        } else {
+          marker.anchor.set(0.5, 0);
+          marker.position.set(marginX + L.markerW / 2, y);
+        }
+        this.listContainer.addChild(marker);
+      }
+
+      const text = new PIXI.Text(item.text, L.bodyStyle);
+      text.position.set(textX, y);
+      this.listContainer.addChild(text);
+
+      // Done (bullets, numbers): a line through the whole item, marker included
+      if (item.done && style !== "boxes") {
+        marks.lineStyle(lineW, ink, 0.9);
+        m.lines.forEach((_, j) => {
+          const ly = y + j * lineH + lineH * 0.55;
+          const x0 = (j === 0 ? marginX : textX) - L.size * 0.15;
+          marks.moveTo(x0, ly);
+          marks.lineTo(textX + (m.lineWidths[j] ?? 0) + L.size * 0.15, ly);
+        });
+      }
+
+      rows.push({
+        key: item.key,
+        left: marginX - L.size * 0.3,
+        right: W - marginX + L.size * 0.3,
+        top: y - L.spacing / 2,
+        bottom: y + m.height + L.spacing / 2,
+      });
+      y += m.height + L.spacing;
+    }
+    this.listContainer.addChild(marks);
+
+    if (shown < items.length) {
+      const more = new PIXI.Text(`+${items.length - shown} more`, L.markerStyle);
+      more.alpha = 0.6;
+      more.position.set(textX, y);
+      this.listContainer.addChild(more);
+    }
+
+    this._listRows = rows;
+    if (this._listHoverKey && !rows.some(r => r.key === this._listHoverKey)) this._listHoverKey = null;
+    this._drawListHover();
 
     await this._loadStampTexture(noteData);
   }

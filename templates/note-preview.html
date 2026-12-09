@@ -52,6 +52,21 @@
         </div>
     {{/if}}
 
+    {{#if isList}}
+        <div class="ib-list-preview" style="color: {{textColor}}; font-family: '{{listFont}}'; background-image: url('{{listBackground}}');">
+            {{#if listTitle}}<div class="ib-list-title">{{listTitle}}</div>{{/if}}
+            <ul class="ib-list-items is-{{listStyle}}">
+                {{#each listItems}}
+                <li class="ib-list-item {{#if this.done}}is-done{{/if}}" data-key="{{this.key}}">
+                    <span class="ib-list-marker">{{this.marker}}</span><span class="ib-list-text">{{this.text}}</span>
+                </li>
+                {{else}}
+                <li class="ib-list-empty">Empty list</li>
+                {{/each}}
+            </ul>
+        </div>
+    {{/if}}
+
     {{#if showSeparateText}}
         <div class="preview-text-container {{fontClass}} {{#if backgroundPath}}has-background{{/if}}">
             {{#if backgroundPath}}

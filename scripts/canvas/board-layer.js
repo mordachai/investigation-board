@@ -79,6 +79,7 @@ export class BoardLayer extends DrawingsLayer {
       createStickyNote: button(2, "Create Sticky Note", "fas fa-sticky-note", () => createNote("sticky")),
       createPhotoNote: button(3, "Create Photo Note", "fa-solid fa-camera-polaroid", () => createNote("photo")),
       createIndexCard: button(4, "Create Index Card", "fa-regular fa-subtitles", () => createNote("index")),
+      createList: button(4.5, "Create List", "fa-solid fa-list-check", () => createNote("list")),
       createHandout: button(5, "Create Handout Note", "fas fa-file-image", () => createNote("handout")),
       createAudioNote: button(6, "Create Audio Note", "fas fa-cassette-tape", () => createNote("media")),
       createVideoNote: button(7, "Create Video Note", "fas fa-film", () => createNote("media", { mediaMode: "video" })),

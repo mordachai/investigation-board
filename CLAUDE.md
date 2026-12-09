@@ -6,11 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Investigation Board is a Foundry VTT module (currently targeting **v14**, Build 360) that enables collaborative investigation gameplay by allowing all users to create, edit, and move notes on the scene canvas. Notes are implemented as Foundry Drawing objects with custom rendering using PIXI.js sprites, on their own canvas layer (`canvas.investigation`) with their own "Investigation Board" toolbar group (since 6.0.0; see Board Layer below).
 
-**Note Types:** sticky, photo, index, handout, media, pin, document
+**Note Types:** sticky, photo, index, handout, media, pin, document, list
 
 **Key Features:**
 
-- Seven note types with visual connection lines (yarn-like strings)
+- Eight note types with visual connection lines (yarn-like strings)
 - Collaborative editing via socket routing — all users can edit any note
 - Multiple visual themes (modern, custom)
 - Pins render on top of connections via global container z-indexing
@@ -64,6 +64,7 @@ scripts/
 │   └── revelation-layer.js  # Revelation maps on the canvas: veil, region illustrations, players' visibility patches
 └── utils/
     ├── creation-utils.js    # createNote(), all "create from X" helpers, getNoteDimensions()/buildNoteCreateData() (shared skeleton), getRandomCassetteImage(), getRandomVideoImage()
+    ├── list-note.js         # List notes: listItems(), itemKey(), listStyleOf(), pruneDone(), toggleListItem()
     ├── helpers.js           # mediaModeOf() (audio/video), makeFolderImageSource() factory (pins/stamps), truncateText, getEffectiveScale, resolvePinImage/getAvailablePinFiles, resolveStampImage/getAvailableStampFiles, openDocument()
     ├── socket-handler.js    # collaborativeUpdate/Create/Delete, socket listener
     ├── audio-utils.js       # Tape effect for media notes
@@ -110,7 +111,7 @@ Registers all Foundry hooks:
 
 ### Note Types and Rendering
 
-Seven note types in `drawing.flags['investigation-board'].type`:
+Eight note types in `drawing.flags['investigation-board'].type`:
 
 - **sticky** — 200×200, colored tints via `STICKY_TINTS`, ink color via `INK_COLORS`
 - **photo** — 225×290, polaroid layout
@@ -119,6 +120,7 @@ Seven note types in `drawing.flags['investigation-board'].type`:
 - **media** — 400×~296, two sub-modes: **audio** (cassette tape sprite) and **video** (video sprite). Sub-mode stored in `flags.mediaMode` (`"audio"` | `"video"`), chosen at creation and never switched since 6.0.0: two toolbar buttons, "Create Audio Note" / "Create Video Note" (`createNote("media", {mediaMode})`); the edit dialog has no mode switch and shows only that mode's fields (`isVideoMedia`; the Effects tab is video-only). The lo-fi Tape Effect (`audioEffectEnabled`) works for both: audio notes have the toggle with their fields (on by default), video notes in the Effects tab under Sound (off by default; `VideoPlayer` routes the `<video>` through `applyTapeEffectToElement()`, i.e. the Music channel). Read it only through `tapeEffectOn(flags)` (`helpers.js`), which applies those per-mode defaults. The type stays `"media"` (Case Files, rendering and old notes rely on it). Read the mode only through `mediaModeOf(flags)` (`helpers.js`), never from which path is set: old notes may keep the other mode's path. Default label text: `mediaNoteDefaultText` (audio, "Audio Recording") / `videoNoteDefaultText` (video, "Video Recording"). Video notes set `pinColor: "none"` automatically (no pin/connections). Single-click drags/selects like any note; **double-click** (`_onClickLeft2`) opens `NotePreviewer` (audio, with a lo-fi playback toggle) or `VideoPlayer` (video) — there is no single-click-to-play affordance.
 - **pin** — 40×40, standalone pin with no background
 - **document** — 595×842 (A4-ish), parchment/paper background sprite, title rendered with `PIXI.Text`, body rendered with `PIXI.HTMLText` (preserves bold/italic/alignment from journal pages). Background key (`parchment` | `oldpaper` | `whitepaper`) stored in `flags.docBackground`; textures defined in `DOC_BACKGROUNDS` in `config.js`. Has pin. Does NOT use `tint`.
+- **list** — index width × (780/600 of it), i.e. 600×780 by default (`getNoteDimensions("list")`). The active theme's `docBackgrounds.whitepaper` (Sci-Fi: Dataslate), a centred `title`, then one item per line of `text` (blank lines skipped, numbers automatic) with a marker per `listStyle` (`bullets` | `boxes` | `numbered`, `LIST_STYLES` in `config.js`; read through `listStyleOf()`). **Done state** is `flags.done = {[itemKey(text)]: true|false}` — keyed by a hash of the item's text, not its position, so editing/reordering lines keeps ticks, and two users ticking different items write different keys (no lost update). Saving the dialog sets removed items' keys to `false` (`pruneDone()`). Done: boxes get a check, bullets/numbers a line through the whole item (every wrapped line, marker included). **Ticking on the board:** `_onUnclickLeft` (a click with no drag) on a row toggles it for everyone via `toggleListItem()` → `collaborativeUpdate`, delayed 250ms and cancelled by `_onClickLeft2` so a double-click (preview) doesn't tick; a `pointermove` listener (`activateListeners`, once per placeable) draws the hover band (`listHover`) and sets the pointer cursor. Rows (`_listRows`, note-local coords via `this.shape.toLocal(event.global)`) come from the last layout in `_drawListNote()`, which rebuilds `listContainer` (Text per title/marker/item + one Graphics for boxes/checks/strikes) on every sprite update. Font size like index cards (default 9, reference `indexNoteWidth`); **shrinks to fit** down to 45%, then cuts with "+N more". The Note Previewer shows the list and ticks too. Pin, stamps, Convert to… (pin), connected-note menu, Batch Edit scope; Case Files "Add to Case Files" makes a text entry (label = title, text = items, no name sync).
 
 Rendering in `CustomDrawing._updateSprites()`:
 
@@ -178,6 +180,8 @@ flags['investigation-board'] = {
   textColor: "#000000",               // sticky/index/photo/document (stored as textColor in flags)
   title: "Document Title",            // document only — rendered above body; hidden when empty
   docBackground: "parchment",         // document only — key into DOC_BACKGROUNDS ("parchment"|"oldpaper"|"whitepaper")
+  listStyle: "numbered",              // list only — "bullets" | "boxes" | "numbered" (title above is used by lists too)
+  done: { i1ojqt63: true },           // list only — itemKey(item text) → ticked off
   linkedObject: "@UUID[...]{Name}",    // any note, set via drag-and-drop
   connections: [
     { targetId: "drawingId", color: "#FF0000", width: 3 }
@@ -231,7 +235,7 @@ Pin and stamp image sources share one implementation: `makeFolderImageSource(set
 
 ### Stamp System
 
-A GM-only decoration: a rotated "stamp" image (CLASSIFIED, DECEASED, EVIDENCE, MISSING, REDACTED, X MARK, or any custom image in the configured folder) overlaid on **photo, document, index, and handout** notes (`STAMPABLE_TYPES` in `custom-drawing.js`), via the right-click context menu's "Stamp" submenu.
+A GM-only decoration: a rotated "stamp" image (CLASSIFIED, DECEASED, EVIDENCE, MISSING, REDACTED, X MARK, or any custom image in the configured folder) overlaid on **photo, document, index, handout and list** notes (`STAMPABLE_TYPES` in `custom-drawing.js`), via the right-click context menu's "Stamp" submenu.
 
 - **Flag shape** — `flags['investigation-board'].stamp = { key: "evidence.webp", rotation: -12.4, offsetX: 0, offsetY: 0 }` (or `null`/absent for no stamp). `rotation` is randomized (±20°) at apply time, not user-configurable.
 - **Settings** — `stampTint` (world, hex color, default `#990000`) tints the stamp sprite; `stampImagesFolder` (world, default `modules/investigation-board/assets/stamps`) points at the image source, same "swap the whole set without touching flags" pattern as pins. Both managed via the Appearance dialog.
@@ -315,7 +319,7 @@ Notes are still **Drawing documents** (no data migration), but since 6.0.0 they 
 
 - **Registration** (`registerBoardLayer()`, `init`): `CONFIG.Canvas.layers.investigation = {layerClass: BoardLayer, group: "interface"}`; `CONFIG.Drawing.documentClass` is subclassed so its `layer` getter returns the board layer for notes (`flags[MODULE_ID].type`) — core creates/adds placeables through `document.layer`; `CONFIG.Canvas.layers.drawings.layerClass` is subclassed so `viewedDocuments()` skips notes. Both extend whatever class is configured at that moment. No compatibility work for modules that replace either class later.
 - **Helpers** (`board.js`, import-free): `BOARD_LAYER` (`"investigation"`, also the toolbar control name), `getBoardLayer()`, `isBoardActive()` (= `canvas.investigation.active`, replaces the old `InvestigationBoardState` / "IB mode"), `boardNotes()` (the layer's placeables; every one is a note). `canvas.drawings.placeables` no longer lists notes; `layer.get(id)` reads the scene collection, so `canvas.drawings.get(noteId)` would still work, but the code uses `getBoardLayer()?.get(id)`.
-- **Toolbar** (`BoardLayer.prepareSceneControls()`, visible to everyone, order 3.5 = right after Drawings, icon magnifying glass): `select` (the only selectable tool — **must be named `select`**: core starts box-select for a left-drag with that tool, and any other non-button tool would start drawing a core shape) + buttons: six note types, Notes from Files (GM or `FILES_BROWSE`: `openNoteFilePicker()`, a `type: "any"` FilePicker whose pick becomes a note at the view centre via `createNoteFromFile()`), Batch Edit, Case Files (GM). `paletteClass = null`, `hud` → `null`, `deleteAll()` does nothing (no clear tool).
+- **Toolbar** (`BoardLayer.prepareSceneControls()`, visible to everyone, order 3.5 = right after Drawings, icon magnifying glass): `select` (the only selectable tool — **must be named `select`**: core starts box-select for a left-drag with that tool, and any other non-button tool would start drawing a core shape) + buttons: seven note types (List included), Notes from Files (GM or `FILES_BROWSE`: `openNoteFilePicker()`, a `type: "any"` FilePicker whose pick becomes a note at the view centre via `createNoteFromFile()`), Batch Edit, Case Files (GM). `paletteClass = null`, `hud` → `null`, `deleteAll()` does nothing (no clear tool).
 - **Activation**: `_activate()`/`_deactivate()` add/remove the body class `investigation-board-mode` and reset connection mode/numbers. Pins, yarn, preview line and connection numbers are children of the board layer (inactive layer = `interactiveChildren: false`, so pins only react while the board is active). Note body cursor `grab` is set in `CustomDrawing._refreshState()`.
 - **Delete key** (`_onDeleteKey`): every selected, unlocked, not-dragged note is deleted for every user, like the right-click Delete (core would allow only the author/GM): one direct `deleteEmbeddedDocuments` for what the user owns, `collaborativeDelete` for the rest.
 - **Copy/paste**: `_getCopyableObjects` = all selected notes (core requires `DRAWING_CREATE`); `copyObjects` turns Cut into Copy for non-GMs; `pasteObjects` creates copies through `collaborativeCreateMany` (connections cleared, no auto-open, `pasteDrawing` hook still called). A GM's cut keeps core's behaviour; the cross-scene delete passes `preDeleteDrawing` via its `replacements` option.
@@ -374,7 +378,7 @@ const fontSize = (settingsWidth / 200) * baseFontSize * fontBoost;
 
 Right-clicking a pin-only note (type `"pin"`) shows a context menu with:
 
-- **Convert to…** — five options: Sticky Note, Photo Note, Index Card, Handout Note, Audio Note (no Video Note: video notes have no pin, so the yarn would lose its anchor; no Document Note)
+- **Convert to…** — six options: Sticky Note, Photo Note, Index Card, List, Handout Note, Audio Note (no Video Note: video notes have no pin, so the yarn would lose its anchor; no Document Note)
 
 The pin sprite (which lives in `pinsContainer` as a PIXI sibling, not a child of the Drawing) intercepts all pointer events. The `pointerdown` listener checks `event.button === 2 && noteData?.type === "pin"` to forward right-clicks to `drawing._showContextMenu(event)`. Other note types fall through to `onPinPointerDown` (connection mode).
 

@@ -28,6 +28,14 @@ export const NOTE_TYPE_LABELS = {
   media: 'Media Note',
   pin: 'Pin',
   document: 'Document Note',
+  list: 'List',
+};
+
+/** List note styles: the marker in front of each item. */
+export const LIST_STYLES = {
+  bullets: 'Bullets',
+  boxes: 'Boxes',
+  numbered: 'Numbered',
 };
 
 /**

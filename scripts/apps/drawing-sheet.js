@@ -4,7 +4,9 @@ import {
   EFFECT_DEFAULTS,
   DEFAULT_CONNECTION_LINE_WIDTH,
   NOTE_TYPE_LABELS,
+  LIST_STYLES,
 } from '../config.js';
+import { listStyleOf, pruneDone } from '../utils/list-note.js';
 import { getAvailablePinFiles, getActiveTheme, resolveInk, mediaModeOf, tapeEffectOn } from '../utils/helpers.js';
 import { collaborativeUpdate } from '../utils/socket-handler.js';
 import { getBoardLayer } from '../canvas/board.js';
@@ -73,7 +75,7 @@ export class CustomDrawingSheet extends DrawingConfig {
       const textEl = this.element.querySelector("[name='text']");
       if (textEl) updates[`flags.${MODULE_ID}.text`] = textEl.value;
     }
-    if (noteType === 'document') {
+    if (noteType === 'document' || noteType === 'list') {
       const titleEl = this.element.querySelector("[name='title']");
       if (titleEl) updates[`flags.${MODULE_ID}.title`] = titleEl.value;
     }
@@ -117,6 +119,9 @@ export class CustomDrawingSheet extends DrawingConfig {
     context.title = customData.title;
     context.docBackground = customData.docBackground;
     context.docBackgrounds = getActiveTheme().docBackgrounds;
+    // List fields
+    context.listStyle = customData.listStyle;
+    context.listStyles = LIST_STYLES;
 
     // Enrich the linked object for display
     context.enrichedLinkedObject = context.linkedObject
@@ -167,6 +172,7 @@ export class CustomDrawingSheet extends DrawingConfig {
             handout: 'Handout',
             media: 'Audio Note',
             document: 'Document Note',
+            list: 'List',
           };
           const isVideo = targetData.type === 'media'
             && mediaModeOf(targetData) === 'video';
@@ -188,7 +194,7 @@ export class CustomDrawingSheet extends DrawingConfig {
 
     const noteType = this.document.flags[MODULE_ID]?.type || 'sticky';
     const defaultFontSize =
-      noteType === 'index' ? 9
+      (noteType === 'index' || noteType === 'list') ? 9
       : noteType === 'media' ? 10   // compact default for tape labels
       : game.settings.get(MODULE_ID, 'baseFontSize');
 
@@ -253,6 +259,8 @@ export class CustomDrawingSheet extends DrawingConfig {
       // Document fields
       title: ibFlags.title || '',
       docBackground: ibFlags.docBackground || 'parchment',
+      // List fields
+      listStyle: listStyleOf(ibFlags),
     };
     return data;
   }
@@ -777,12 +785,19 @@ export class CustomDrawingSheet extends DrawingConfig {
             updates[`flags.${MODULE_ID}.docBackground`] = data.docBackground || 'parchment';
           }
 
-          // Mirror text (or title, for document notes) into the top-level `name` field
+          if (noteType === 'list') {
+            updates[`flags.${MODULE_ID}.title`] = data.title || '';
+            updates[`flags.${MODULE_ID}.listStyle`] = listStyleOf({ listStyle: data.listStyle });
+            // Items removed from the list lose their tick (kept items keep theirs)
+            Object.assign(updates, pruneDone(this.document.flags[MODULE_ID], data.text || ''));
+          }
+
+          // Mirror text (or title, for document/list notes) into the top-level `name` field
           // so notes are identifiable by content in Foundry's Drawings sidebar list
           // instead of showing raw IDs. Handout/pin have no text field, so fall back
           // to the type label.
-          if (noteType === 'document') {
-            updates.name = (data.title || '').trim() || NOTE_TYPE_LABELS.document;
+          if (noteType === 'document' || noteType === 'list') {
+            updates.name = (data.title || '').trim() || NOTE_TYPE_LABELS[noteType];
           } else if (noteType === 'handout' || noteType === 'pin') {
             updates.name = NOTE_TYPE_LABELS[noteType];
           } else {

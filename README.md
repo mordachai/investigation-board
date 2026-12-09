@@ -28,6 +28,15 @@ Notes no longer live in the Drawing Tools. They have their own **Investigation B
 - **Audio and Video notes are separate buttons**: *Create Audio Note* (cassette) and *Create Video Note* (VHS).
 - The **Placeables sidebar** has its own board tab listing only notes: select, Hide/Show, Lock and Delete work there.
 
+## NEW >> Lists
+
+A to-do list for the board: **Create List** in the toolbar (or *Convert to… → List* on a pin).
+
+- Give it a **title** and write **one item per line**. Pick a style: **Bullets**, **Boxes** or **Numbered** (numbers are automatic).
+- **Click an item on the board to tick it off**, no need to open the list: boxes get a check, bullets and numbers get a line through. Hovering an item highlights it. Everyone sees it at once.
+- Edit the items whenever you like: ticked items stay ticked.
+- Long lists shrink to fit the page.
+
 ## NEW >> Maps: Reveal a Scene Region by Region
 
 Case Files now has a **Maps** tab. Instead of making the players explore with token vision, you uncover the map one area at a time.

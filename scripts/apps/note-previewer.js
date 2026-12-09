@@ -1,4 +1,5 @@
-import { MODULE_ID, SOCKET_NAME } from "../config.js";
+import { MODULE_ID, SOCKET_NAME, DOC_BACKGROUNDS } from "../config.js";
+import { listItems, listStyleOf, toggleListItem } from "../utils/list-note.js";
 import { socket, activeGlobalSounds, collaborativeUpdate } from "../utils/socket-handler.js";
 import { applyTapeEffectToElement, applyTapeEffectToSound } from "../utils/audio-utils.js";
 import { getActiveTheme, resolveInk, openDocument, mediaModeOf } from "../utils/helpers.js";
@@ -77,8 +78,22 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
     const mediaDefaultFontSize = isVideoDisplay ? 22 : 16;
     const mediaLabelFontSize = Math.round((noteData?.fontSize ?? mediaDefaultFontSize) * fontBoost);
 
+    // List notes: items with their marker; clicking one ticks it off (see _onRender)
+    const isList = noteType === "list";
+    const listStyle = listStyleOf(noteData);
+    const listItemsCtx = isList ? listItems(noteData).map(item => ({
+      ...item,
+      marker: listStyle === "numbered" ? `${item.number}.` : listStyle === "bullets" ? "•" : "",
+    })) : [];
+
     return {
       noteType: noteType,
+      isList,
+      listStyle,
+      listItems: listItemsCtx,
+      listTitle: isList ? (noteData?.title || "") : "",
+      listFont: noteData?.font || game.settings.get(MODULE_ID, "font"),
+      listBackground: isList ? (getActiveTheme().docBackgrounds?.whitepaper ?? DOC_BACKGROUNDS.whitepaper).path : "",
       text: noteData?.text || "",
       image: noteData?.image || "modules/investigation-board/assets/placeholder.webp",
       audioPath: audioPath,
@@ -270,6 +285,14 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
             console.error("Investigation Board: Error opening linked document", err);
           }
         }
+      });
+    });
+
+    // List items: a click ticks the item off for everyone (the preview re-renders on update)
+    html.querySelectorAll(".ib-list-item[data-key]").forEach(li => {
+      li.addEventListener("click", ev => {
+        ev.preventDefault();
+        toggleListItem(this.document, li.dataset.key);
       });
     });
 

@@ -1488,6 +1488,7 @@ function onCanvasRightClick(event) {
     { id: 'sticky', label: 'Sticky Note', icon: 'fas fa-sticky-note' },
     { id: 'photo', label: 'Photo Note', icon: 'fa-solid fa-camera-polaroid' },
     { id: 'index', label: 'Index Card', icon: 'fa-regular fa-subtitles' },
+    { id: 'list', label: 'List', icon: 'fa-solid fa-list-check' },
     { id: 'media', label: 'Media Note', icon: 'fas fa-cassette-tape' },
   ];
 

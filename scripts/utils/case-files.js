@@ -1009,8 +1009,8 @@ export function entryOfNote(drawing) {
 }
 
 // A note with no usable source becomes an entry of its own: its picture or its text.
-const NOTE_KIND = { photo: "image", handout: "image", sticky: "text", index: "text", document: "text" };
-const NOTE_NAME = { photo: "Photo", handout: "Handout", sticky: "Sticky Note", index: "Index Card", document: "Document" };
+const NOTE_KIND = { photo: "image", handout: "image", sticky: "text", index: "text", document: "text", list: "text" };
+const NOTE_NAME = { photo: "Photo", handout: "Handout", sticky: "Sticky Note", index: "Index Card", document: "Document", list: "List" };
 
 /**
  * Entries a source-less note may stand for, offered in its "Add to Case Files" menu:
@@ -1082,7 +1082,13 @@ function entryFromNote(drawing) {
   // Text: the first paragraph is the name, the rest the body (composeEntryText puts them back).
   const raw = flags.type === "document" ? stripHtml(flags.text ?? "") : String(flags.text ?? "");
   const [first, ...rest] = raw.trim().split(/\n\s*\n/);
-  const title = flags.type === "document" ? (flags.title ?? "").trim() : "";
+  // Document and list notes have a title of their own (a list's body is its items).
+  const title = ["document", "list"].includes(flags.type) ? (flags.title ?? "").trim() : "";
+  if (flags.type === "list") {
+    entry.label = title || NOTE_NAME.list;
+    entry.text = raw.trim();
+    return entry;
+  }
   entry.label = title || first?.trim() || NOTE_NAME[flags.type];
   entry.text = title ? raw.trim() : rest.join("\n\n");
   return entry;

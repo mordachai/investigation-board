@@ -2170,7 +2170,8 @@ body.investigation-board-mode .drawing:not([data-investigation-note='true']) {
   cursor: pointer;
 }
 
-.ib-date-format-row {
+.ib-date-format-row,
+.ib-list-style-row {
   display: flex;
   gap: 14px;
   margin-top: 2px;
@@ -3406,3 +3407,88 @@ input.ib-case-group-name {
   background: #0d0d0d;
 }
 #tooltip.ib-tip-picture figcaption { max-width: 300px; text-align: center; line-height: 1.3; }
+
+/* ---------------------------------------------------------------------------
+   List note preview (double-click a List note): white paper, centred title,
+   items ticked off by clicking. Mirrors the canvas layout in CustomDrawing.
+   --------------------------------------------------------------------------- */
+.ib-list-preview {
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  padding: 48px 52px 40px;
+  min-height: 420px;
+  box-sizing: border-box;
+}
+
+.ib-list-preview .ib-list-title {
+  text-align: center;
+  font-size: 30px;
+  margin-bottom: 18px;
+  overflow-wrap: anywhere;
+}
+
+.ib-list-preview .ib-list-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 21px;
+}
+
+.ib-list-preview .ib-list-item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.ib-list-preview .ib-list-item:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.ib-list-preview .ib-list-marker {
+  flex: 0 0 auto;
+  min-width: 1.2em;
+  text-align: right;
+}
+
+.ib-list-preview .ib-list-text {
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+
+/* Bullets, numbers: done = struck through, marker included */
+.ib-list-preview .ib-list-items:not(.is-boxes) .ib-list-item.is-done .ib-list-marker,
+.ib-list-preview .ib-list-items:not(.is-boxes) .ib-list-item.is-done .ib-list-text {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+
+/* Boxes: an empty square, checked when done */
+.ib-list-preview .is-boxes .ib-list-marker {
+  position: relative;
+  min-width: 0;
+  width: 0.75em;
+  height: 0.75em;
+  border: 2px solid currentColor;
+  align-self: center;
+}
+
+.ib-list-preview .is-boxes .ib-list-item.is-done .ib-list-marker::after {
+  content: "";
+  position: absolute;
+  left: 0.18em;
+  top: -0.25em;
+  width: 0.35em;
+  height: 0.75em;
+  border: solid currentColor;
+  border-width: 0 3px 3px 0;
+  transform: rotate(40deg);
+}
+
+.ib-list-preview .ib-list-empty {
+  opacity: 0.6;
+  text-align: center;
+  cursor: default;
+}

@@ -97,6 +97,7 @@ export function getNoteDimensions(noteType) {
     case "media":    return { width: 400,      height: Math.round(400 * 0.74) };
     case "pin":      return { width: 40,       height: 40 };
     case "document": return { width: 595,      height: 842 };
+    case "list":     return { width: indexW,   height: Math.round(indexW * (780 / 600)) };
     default:         return { width: stickyW,  height: stickyW }; // sticky
   }
 }
@@ -118,7 +119,7 @@ function buildNoteCreateData({ x, y, width, height, fillColor, fillAlpha, flags 
   // Mirror text (or title, for document notes) into the top-level `name` field so the
   // note is identifiable by content in Foundry's Drawings sidebar list instead of
   // showing a raw ID. Handout/pin have no text field — fall back to the type label.
-  const name = (flags.type === "document" ? flags.title : flags.text)?.trim()
+  const name = (["document", "list"].includes(flags.type) ? flags.title : flags.text)?.trim()
     || NOTE_TYPE_LABELS[flags.type]
     || "";
 
@@ -278,7 +279,7 @@ export async function createNote(noteType, { x = null, y = null, mediaMode = "au
   }
 
   // Get default text from settings (fallback if missing)
-  const defaultText = (noteType === "handout" || noteType === "pin" || noteType === "document")
+  const defaultText = ["handout", "pin", "document", "list"].includes(noteType)
                     ? ""
                     : (game.settings.get(MODULE_ID, `${isVideo ? "video" : noteType}NoteDefaultText`) || "Notes");
 
@@ -286,7 +287,7 @@ export async function createNote(noteType, { x = null, y = null, mediaMode = "au
 
   // Apply default colors from settings
   if (noteType !== "handout" && noteType !== "pin") {
-    if (noteType !== "document") {
+    if (noteType !== "document" && noteType !== "list") {
       extraFlags.tint = game.settings.get(MODULE_ID, "defaultNoteColor") || "#ffffff";
     }
     extraFlags.textColor = getDefaultInk();
@@ -306,6 +307,14 @@ export async function createNote(noteType, { x = null, y = null, mediaMode = "au
   if (noteType === "document") {
     extraFlags.docBackground = "parchment";
     extraFlags.title = "";
+  }
+
+  // List notes: a title, one item per line, and the items ticked off (see list-note.js)
+  if (noteType === "list") {
+    extraFlags.title = "To Do";
+    extraFlags.listStyle = "numbered";
+    extraFlags.done = {};
+    extraFlags.fontSize = 9;   // same scale as index cards (reference: indexNoteWidth)
   }
 
   // Media notes: audio = cassette with a pin, video = VHS without a pin (no connections)

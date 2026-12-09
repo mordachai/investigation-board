@@ -53,6 +53,7 @@ export class BatchEditDialog extends HandlebarsApplicationMixin(ApplicationV2) {
       { id: 'video',    label: 'Video Notes' },   // media notes in video mode
       { id: 'pin',      label: 'Pins' },
       { id: 'document', label: 'Document Notes' },
+      { id: 'list',     label: 'Lists' },
     ];
 
     const pinFileList = pinFiles.map(f => ({
