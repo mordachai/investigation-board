@@ -29,8 +29,17 @@ import { MODULE_ID } from "../config.js";
 
 export const REVEAL_LEVELS = ["hidden", "seers", "all"];
 export const DEFAULT_VEIL = Object.freeze({
-  off: false, blur: 10, desaturate: 0.8, darken: 0.65, tint: "#1d1a33", tintAmount: 0.3, feather: 30,
+  off: false, blur: 20, desaturate: 0.6, darken: 0.9, tint: "#0f1129", tintAmount: 0.4, feather: 15,
 });
+/**
+ * The GM's view of the veil (GM only; "view as players" shows the real look): in diagonal
+ * stripes with the map clear between them, at this opacity. Not in the presets, so picking a
+ * preset keeps them.
+ */
+export const GM_HATCH_DEFAULTS = Object.freeze({ gmHatch: true, gmHatchOpacity: 0.55, gmHatchSize: 24 });
+/** Stripe size limits (one stripe + one gap, world px) and the step of the Maps tab buttons. */
+export const GM_HATCH_SIZE = Object.freeze({ min: 8, max: 512, step: 8 });
+export const clampHatchSize = v => Math.clamp(Math.round(Number(v) || GM_HATCH_DEFAULTS.gmHatchSize), GM_HATCH_SIZE.min, GM_HATCH_SIZE.max);
 export const VEIL_PRESETS = Object.freeze({
   faint: DEFAULT_VEIL,
   black: { off: false, blur: 0, desaturate: 0, darken: 1, tint: "#000000", tintAmount: 0, feather: 12 },
@@ -47,7 +56,7 @@ const flagsOf = doc => doc?.flags?.[MODULE_ID] ?? {};
 
 export const mapOf = scene => flagsOf(scene).revelation ?? null;
 export const isRevelationScene = scene => !!mapOf(scene)?.enabled;
-export const veilOf = scene => ({ ...DEFAULT_VEIL, ...(mapOf(scene)?.veil ?? {}) });
+export const veilOf = scene => ({ ...DEFAULT_VEIL, ...GM_HATCH_DEFAULTS, ...(mapOf(scene)?.veil ?? {}) });
 /** Whether players see a veil on the scene (a Maps scene whose veil isn't switched off). */
 export const isVeiledScene = scene => isRevelationScene(scene) && !veilOf(scene).off;
 
@@ -442,29 +451,47 @@ export function viewerAlternate(scene) {
 /*  Veil test (placeable visibility)            */
 /* -------------------------------------------- */
 
-let revealedCache = null;   // {sceneId, regions} for this client
+let regionCache = null;   // {sceneId, revealed, veiled} map regions, for this client
 
 export function invalidateViewer() {
   mySights = null;
-  revealedCache = null;
-}
-
-function revealedRegions(scene) {
-  if (revealedCache?.sceneId !== scene.id) {
-    revealedCache = { sceneId: scene.id, regions: mapRegions(scene).filter(isRevealedToViewer) };
-  }
-  return revealedCache.regions;
+  regionCache = null;
 }
 
 /**
- * Whether a point of the viewed scene is under the veil for this (player) client. Always
- * false for the GM, outside the scene rectangle, and on scenes that aren't in Maps.
+ * This client's map regions on a scene, split into revealed and veiled. Only map regions
+ * are veiled: the rest of the scene is never covered. Where a revealed and a veiled region
+ * overlap, the revealed one wins.
+ * @returns {{revealed: Region[], veiled: Region[]}}
+ */
+export function viewerRegions(scene) {
+  if (regionCache?.sceneId !== scene.id) {
+    const revealed = [], veiled = [];
+    for (const region of mapRegions(scene)) (isRevealedToViewer(region) ? revealed : veiled).push(region);
+    regionCache = { sceneId: scene.id, revealed, veiled };
+  }
+  return regionCache;
+}
+
+/**
+ * Whether a point of the viewed scene is under the veil as this client's viewer rules see it
+ * (GM: the previewed alternate map), ignoring the GM's own exemption.
+ * @param {{x: number, y: number}} point
+ */
+export function isVeiledForViewer(point) {
+  const scene = canvas?.scene;
+  if (!scene || !isVeiledScene(scene)) return false;
+  const { revealed, veiled } = viewerRegions(scene);
+  const inside = region => region.polygonTree.testPoint(point);
+  return veiled.some(inside) && !revealed.some(inside);
+}
+
+/**
+ * Whether a point of the viewed scene is under the veil for this (player) client: inside a
+ * map region not revealed to them (and in no revealed one). Always false for the GM and on
+ * scenes that aren't in Maps.
  * @param {{x: number, y: number}} point
  */
 export function isVeiledAt(point) {
-  const scene = canvas?.scene;
-  if (isGM() || !scene || !isVeiledScene(scene)) return false;
-  const r = canvas.dimensions?.sceneRect;
-  if (r && !r.contains(point.x, point.y)) return false;
-  return !revealedRegions(scene).some(region => region.polygonTree.testPoint(point));
+  return !isGM() && isVeiledForViewer(point);
 }

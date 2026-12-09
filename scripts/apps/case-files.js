@@ -251,7 +251,7 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
   #onKeyDown(event) {
     // Enter commits a name field; Escape reverts it.
     const t = event.target;
-    if (t.tagName !== "INPUT" || t.type !== "text") return;
+    if (t.tagName !== "INPUT" || (t.type !== "text" && t.type !== "number")) return;
     if (event.key === "Enter") { event.preventDefault(); t.blur(); }
     else if (event.key === "Escape") { event.preventDefault(); t.value = t.defaultValue; t.blur(); }
   }

@@ -3230,26 +3230,99 @@ input.ib-case-group-name {
 
 /* Scene header and veil look panel */
 .ib-map-scene .ib-case-group-name { text-transform: none; }
+/* Veil look: two columns of inline controls (label, slider, value); presets and the
+   GM-only caption span both. */
 .ib-map-veil {
   display: grid;
-  gap: 2px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 14px;
+  row-gap: 2px;
   margin: 4px 0;
   padding: 6px 8px;
   border-radius: 4px;
   background: var(--ib-case-row);
   font-size: 12px;
 }
+.ib-map-veil > .ib-map-presets,
+.ib-map-veil > .ib-map-gm-only,
+.ib-map-veil > .ib-map-gm-row { grid-column: 1 / -1; }
+/* GM row: stripes switch, opacity slider and size stepper on one line */
+.ib-map-gm-row { display: flex; align-items: center; gap: 14px; min-height: 20px; }
+.ib-map-veil .ib-map-gm-row .ib-map-switch { display: flex; gap: 6px; }
+.ib-map-veil .ib-map-gm-row .ib-map-gm-opacity { flex: 1; grid-template-columns: auto minmax(0, 1fr) 24px; }
+.ib-map-stepper { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
+.ib-map-stepper button {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  padding: 0;
+  line-height: 18px;
+  font-size: 10px;
+}
+.ib-map-stepper button i { margin: 0; }
+.ib-map-stepper input[type="number"] {
+  width: 42px;
+  height: 20px;
+  padding: 0 2px;
+  text-align: center;
+  font-size: 12px;
+  -moz-appearance: textfield;
+}
+.ib-map-stepper input[type="number"]::-webkit-inner-spin-button,
+.ib-map-stepper input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .ib-map-veil label {
   display: grid;
-  grid-template-columns: 72px 1fr 28px;
+  grid-template-columns: 62px minmax(0, 1fr) 24px;
   align-items: center;
   gap: 6px;
+  min-height: 20px;
+  white-space: nowrap;
 }
 .ib-map-veil input[type="range"] { width: 100%; margin: 0; }
 .ib-map-veil output { text-align: right; opacity: 0.7; font-variant-numeric: tabular-nums; }
 .ib-map-tint { display: flex; align-items: center; gap: 6px; }
 .ib-map-tint input[type="color"] { flex: 0 0 26px; width: 26px; height: 20px; padding: 0; border: none; }
 .ib-map-presets { display: flex; gap: 6px; margin-bottom: 4px; }
+/* GM-view-only part of the veil look: a small divider caption, then the stripes switch */
+.ib-map-gm-only {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--ib-faint, rgba(128, 128, 128, 0.35));
+  font-size: 11px;
+  color: var(--ib-muted, inherit);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.ib-map-veil .ib-map-switch input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  justify-self: start;
+  width: 30px;
+  height: 16px;
+  margin: 0;
+  border: none;
+  border-radius: 8px;
+  background: rgba(128, 128, 128, 0.5);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+/* Foundry paints its own checkmark on checked boxes: the knob is the state. */
+.ib-map-veil .ib-map-switch input[type="checkbox"]::after { content: none !important; display: none !important; }
+.ib-map-veil .ib-map-switch input[type="checkbox"]::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+.ib-map-veil .ib-map-switch input[type="checkbox"]:checked { background: var(--ib-accent, #2e7d32); }
+.ib-map-veil .ib-map-switch input[type="checkbox"]:checked::before { transform: translateX(14px); }
 .ib-map-presets button { flex: 1; height: 22px; line-height: 20px; font-size: 12px; padding: 0 6px; }
 
 /* Region rows: the thumb is the illustration slot, edged in the region's colour */

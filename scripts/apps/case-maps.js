@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../config.js";
 import { drawRevelation } from "../canvas/revelation-layer.js";
 import {
-  VEIL_PRESETS, revelationScenes, addMapScene, removeMapScene, veilOf, updateVeil,
+  VEIL_PRESETS, GM_HATCH_SIZE, clampHatchSize, revelationScenes, addMapScene, removeMapScene, veilOf, updateVeil,
   sortedRegions, allSortedRegions, isMapRegion, setMapRegions, toggleRevealAll,
   revealOf, nextReveal, regionSight, regionImage, cycleReveal, resetMaps,
   setRegionSight, setRegionImage, panToRegion, isRevelationScene, alternateOf, setAlternate,
@@ -120,6 +120,10 @@ export function prepareMapsContext({ collapsed, veilOpen, listOpen, altPicker })
       veil: {
         blur: v.blur, feather: v.feather, tint: v.tint,
         desaturate: pct(v.desaturate), darken: pct(v.darken), tintAmount: pct(v.tintAmount),
+        gmHatch: !!v.gmHatch, gmHatchOpacity: pct(v.gmHatchOpacity), gmHatchSize: clampHatchSize(v.gmHatchSize),
+        hatchMin: GM_HATCH_SIZE.min, hatchMax: GM_HATCH_SIZE.max, hatchStep: GM_HATCH_SIZE.step,
+        hatchAtMin: clampHatchSize(v.gmHatchSize) <= GM_HATCH_SIZE.min,
+        hatchAtMax: clampHatchSize(v.gmHatchSize) >= GM_HATCH_SIZE.max,
       },
       search: scene.name.toLowerCase(),
     };
@@ -230,6 +234,13 @@ export const MAPS_ACTIONS = {
     this.render();
   },
   veilPreset: (event, target) => updateVeil(sceneOf(target), VEIL_PRESETS[target.dataset.preset] ?? {}),
+  /** GM stripes: the − / + buttons beside the size. */
+  hatchSize(event, target) {
+    const scene = sceneOf(target);
+    if (!scene) return;
+    const step = Number(target.dataset.step) || 0;
+    updateVeil(scene, { gmHatchSize: clampHatchSize(clampHatchSize(veilOf(scene).gmHatchSize) + step) });
+  },
 
   /** The scene's region list: every region, ticked when it belongs to the map. */
   toggleRegionList(event, target) {
@@ -344,6 +355,9 @@ const VEIL_FIELDS = {
   "veil.darken": v => ({ darken: Number(v) / 100 }),
   "veil.tintAmount": v => ({ tintAmount: Number(v) / 100 }),
   "veil.tint": v => ({ tint: v }),
+  "veil.gmHatch": (v, t) => ({ gmHatch: t.checked }),
+  "veil.gmHatchOpacity": v => ({ gmHatchOpacity: Number(v) / 100 }),
+  "veil.gmHatchSize": v => ({ gmHatchSize: clampHatchSize(v) }),
 };
 
 /** A committed field in the Maps tab. @returns {boolean} whether it was one of ours */
@@ -370,7 +384,7 @@ export function onMapsChange(target) {
   }
   const veil = VEIL_FIELDS[target.name];
   if (!veil) return false;
-  updateVeil(sceneOf(target), veil(target.value));
+  updateVeil(sceneOf(target), veil(target.value, target));
   return true;
 }
 

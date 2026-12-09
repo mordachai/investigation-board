@@ -2,18 +2,19 @@ import { MODULE_ID } from "../config.js";
 import { requestGlobalRedraw } from "./connection-manager.js";
 import { boardNotes } from "./board.js";
 import {
-  isRevelationScene, isVeiledScene, veilOf, regionImage, showsArt, isRevealedToViewer, isVeiledAt,
-  invalidateViewer, getGMView, anySightItem, viewerAlternate, transitionOf,
+  isRevelationScene, isVeiledScene, veilOf, regionImage, showsArt, isVeiledAt, isVeiledForViewer, viewerRegions,
+  invalidateViewer, getGMView, anySightItem, viewerAlternate, transitionOf, clampHatchSize,
 } from "../utils/revelation.js";
 
 /**
  * Canvas side of revelation maps (data and rules: utils/revelation.js).
  *
  * - Veil: a copy of the scene background (blurred, desaturated, tinted, darkened — or plain
- *   black) in the interface group, under every layer there, so it covers the map, tiles,
- *   tokens and notes. A sprite mask cuts out the regions revealed to this client, from a
- *   small render texture of their shapes (feathered by a blur). Tokens this player can see
- *   punch through it on their own (Token#voidMesh), so their own token is never lost.
+ *   black) in the interface group, under every layer there, so it covers the map, tiles and
+ *   tokens. Only map regions not revealed to this client are veiled (a revealed region wins
+ *   where they overlap): a sprite mask from a small render texture of their shapes (feathered
+ *   by a blur), with the IB notes this client sees cut out sharp, so notes stay on top. Tokens this player can see punch through it on their own
+ *   (Token#voidMesh), so their own token is never lost.
  * - Alternate map: a seer of an alternate map used on this scene (or everyone, when the GM shows
  *   it to all) sees that image over the scene background (same place and size), and the veil
  *   shows it faint too. When the map this client sees changes on the same scene, the switch
@@ -123,6 +124,11 @@ function buildVeil(scene) {
 
   // Content: black, the map made faint over it (unless the look is plain black), then tint
   // and darken. The map is the scene background, swapped for an alternate map once loaded.
+  // The GM (unless viewing as players) sees the same look: with the scene's veil.gmHatch on,
+  // only in diagonal stripes (cut into the mask, renderMask) at veil.gmHatchOpacity, the map
+  // clear between them; otherwise whole, at low opacity.
+  const gm = game.user.isGM && !getGMView().asPlayer;
+  const hatched = gm && !!cfg.gmHatch;
   const content = root.addChild(new PIXI.Container());
   const black = cfg.darken >= 1;
   content.addChild(new PIXI.Graphics()).beginFill(0x000000, 1).drawShape(rect).endFill();
@@ -143,34 +149,114 @@ function buildVeil(scene) {
     if (cfg.darken > 0) overlay.beginFill(0x000000, Math.clamp(cfg.darken, 0, 1)).drawShape(rect).endFill();
   }
 
-  // Mask: white = veiled, black = revealed. Rendered small and stretched; the feather
-  // (a blur) softens the edges of the revealed areas.
+  // Mask: white = veiled, black = revealed. Rendered small and stretched (renderMask).
   const s = Math.min(1, MASK_MAX / Math.max(rect.width, rect.height));
   const maskRT = PIXI.RenderTexture.create({ width: Math.ceil(rect.width * s), height: Math.ceil(rect.height * s) });
-  const holder = new PIXI.Container();
-  const g = holder.addChild(new PIXI.Graphics());
-  const feather = Math.max(0, cfg.feather ?? 0);
-  const pad = feather * 3 + 16;
-  g.beginFill(0xffffff, 1).drawRect(rect.x - pad, rect.y - pad, rect.width + 2 * pad, rect.height + 2 * pad).endFill();
-  for (const region of scene.regions) {
-    if (isRevealedToViewer(region)) drawRegionShape(g, region, 0x000000);
-  }
-  if (feather > 0) g.filters = [new PIXI.BlurFilter(feather * s, 4)];
-  holder.scale.set(s);
-  holder.position.set(-rect.x * s, -rect.y * s);
-  canvas.app.renderer.render(holder, { renderTexture: maskRT, clear: true });
-  holder.destroy({ children: true });
-
   const maskSprite = root.addChild(new PIXI.Sprite(maskRT));
   maskSprite.position.set(rect.x, rect.y);
   maskSprite.scale.set(1 / s);
   content.mask = maskSprite;
 
-  const gm = game.user.isGM && !getGMView().asPlayer;
-  root.alpha = gm ? GM_VEIL_ALPHA : 1;
+  root.alpha = hatched ? Math.clamp(Number(cfg.gmHatchOpacity) || 0, 0, 1) : gm ? GM_VEIL_ALPHA : 1;
   canvas.interface.addChild(root);
-  veil = { root, maskRT, map, blur, cfg };
+  veil = { root, maskRT, map, blur, hatched, cfg, scene, rect, s };
+  renderMask();
   updateBlur();
+}
+
+/**
+ * Cut the GM's hatching into the mask: black (clear) diagonal bands, as wide as the veiled
+ * stripes between them, over the whole scene. World-sized, so they don't change with zoom.
+ */
+function drawHatchGaps(g, rect, pad, period) {
+  const top = rect.y - pad, bottom = rect.bottom + pad;
+  const left = rect.x - pad, right = rect.right + pad;
+  const half = period / 2;
+  // Bands between the lines x + y = c and x + y = c + half, every period.
+  const first = Math.floor((left + top) / period) * period;
+  g.beginFill(0x000000, 1);
+  for (let c = first; c < right + bottom; c += period) {
+    g.drawPolygon([c - top, top, c + half - top, top, c + half - bottom, bottom, c - bottom, bottom]);
+  }
+  g.endFill();
+}
+
+/**
+ * Draw the veil's mask: the map regions not revealed to this client, minus the revealed ones
+ * (they win where they overlap), feathered by a blur; then the IB notes this client sees, cut
+ * out sharp. Outside map regions nothing is veiled. The veil is in the interface group, above
+ * the primary group where notes are drawn, so without the cut-outs it would cover them.
+ */
+function renderMask() {
+  if (!veil || veil.root.destroyed) return;
+  const { scene, rect, s, cfg, maskRT } = veil;
+  const holder = new PIXI.Container();
+  const g = holder.addChild(new PIXI.Graphics());
+  const feather = Math.max(0, cfg.feather ?? 0);
+  const pad = feather * 3 + 16;
+  g.beginFill(0x000000, 1).drawRect(rect.x - pad, rect.y - pad, rect.width + 2 * pad, rect.height + 2 * pad).endFill();
+  const { revealed, veiled } = viewerRegions(scene);
+  for (const region of veiled) drawRegionShape(g, region, 0xffffff);
+  for (const region of revealed) drawRegionShape(g, region, 0x000000);
+  if (feather > 0) g.filters = [new PIXI.BlurFilter(feather * s, 4), outwardFeather()];
+  if (veil.hatched) drawHatchGaps(holder.addChild(new PIXI.Graphics()), rect, pad, clampHatchSize(cfg.gmHatchSize));
+  const notes = holder.addChild(new PIXI.Graphics());
+  for (const note of boardNotes()) {
+    if (noteAboveVeil(note)) drawNoteShape(notes, note.document);
+  }
+  holder.scale.set(s);
+  holder.position.set(-rect.x * s, -rect.y * s);
+  canvas.app.renderer.render(holder, { renderTexture: maskRT, clear: true });
+  holder.destroy({ children: true });
+}
+
+const renderMaskSoon = foundry.utils.debounce(renderMask, 60);
+
+/**
+ * Applied after the feather blur: a blur alone fades both ways from the border, so a veiled
+ * region's rim would turn half see-through and show what's at its edge. Scaling the blurred
+ * mask by 4 (clamped) keeps the veil solid wherever the blur left at least a quarter: inside
+ * the region, its border, even its corners (a straight edge blurs to 1/2, a corner to 1/4),
+ * so the fade happens only outside the veiled area.
+ */
+function outwardFeather() {
+  const f = new PIXI.ColorMatrixFilter();
+  f.matrix = [
+    4, 0, 0, 0, 0,
+    0, 4, 0, 0, 0,
+    0, 0, 4, 0, 0,
+    0, 0, 0, 1, 0,
+  ];
+  return f;
+}
+
+/**
+ * Whether a note is cut out of the veil on this client: every note for the GM (hidden ones
+ * are dimmed by their own alpha); for a player, and the GM viewing as players, only the notes
+ * players see (not hidden, centre not veiled). Pin notes have no body (their pin is drawn
+ * above the veil anyway).
+ */
+function noteAboveVeil(note) {
+  const doc = note.document;
+  if (doc.flags?.[MODULE_ID]?.type === "pin") return false;
+  if (!game.user.isGM) return note.isVisible;
+  if (!getGMView().asPlayer) return true;
+  if (doc.hidden) return false;
+  const { width = 0, height = 0 } = doc.shape ?? {};
+  return !isVeiledForViewer({ x: doc.x + width / 2, y: doc.y + height / 2 });
+}
+
+/** Fill a note's rectangle, rotated about its centre, in black. */
+function drawNoteShape(g, doc) {
+  const { width = 0, height = 0 } = doc.shape ?? {};
+  if (!(width > 0 && height > 0)) return;
+  const cx = doc.x + width / 2, cy = doc.y + height / 2;
+  const a = Math.toRadians(doc.rotation ?? 0), cos = Math.cos(a), sin = Math.sin(a);
+  const points = [[-1, -1], [1, -1], [1, 1], [-1, 1]].flatMap(([dx, dy]) => {
+    const px = dx * width / 2, py = dy * height / 2;
+    return [cx + px * cos - py * sin, cy + px * sin + py * cos];
+  });
+  g.beginFill(0x000000, 1).drawPolygon(points).endFill();
 }
 
 /**
@@ -377,7 +463,9 @@ export function registerRevelation() {
   Hooks.on("updateRegion", onRegion);
   Hooks.on("deleteRegion", onRegion);
 
-  const onSetting = setting => { if (setting.key === `${MODULE_ID}.sights`) redrawSoon(); };
+  const onSetting = setting => {
+    if (setting.key === `${MODULE_ID}.sights`) redrawSoon();
+  };
   Hooks.on("createSetting", onSetting);
   Hooks.on("updateSetting", onSetting);
 
@@ -392,4 +480,16 @@ export function registerRevelation() {
   // `_ibVeiled` is recorded by the isVisible checks (tokens above, drawings in CustomDrawing).
   Hooks.on("refreshToken", (token, flags) => { if (flags.refreshPosition) onMoved(token, token.center, "refreshVisibility"); });
   Hooks.on("refreshDrawing", (drawing, flags) => { if (flags.refreshPosition) onMoved(drawing, drawingCentre(drawing), "refreshState"); });
+
+  // Notes are cut out of the veil: redraw its mask when one is added, moved, resized,
+  // rotated, hidden/revealed or removed.
+  const onNote = (doc, changes) => {
+    if (!veil || doc.parent !== canvas.scene || !doc.flags?.[MODULE_ID]?.type) return;
+    if (changes && !["x", "y", "shape", "rotation", "hidden"].some(k => k in changes)
+      && !foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.type`)) return;
+    renderMaskSoon();
+  };
+  Hooks.on("createDrawing", doc => onNote(doc));
+  Hooks.on("updateDrawing", (doc, changes) => onNote(doc, changes));
+  Hooks.on("deleteDrawing", doc => onNote(doc));
 }

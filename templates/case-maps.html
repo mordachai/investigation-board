@@ -115,6 +115,18 @@
                 <label>Darken <input type="range" name="veil.darken" min="0" max="100" step="5" value="{{this.veil.darken}}"><output>{{this.veil.darken}}</output></label>
                 <label>Tint <span class="ib-map-tint"><input type="color" name="veil.tint" value="{{this.veil.tint}}"><input type="range" name="veil.tintAmount" min="0" max="100" step="5" value="{{this.veil.tintAmount}}"></span><output>{{this.veil.tintAmount}}</output></label>
                 <label>Soft edge <input type="range" name="veil.feather" min="0" max="120" step="5" value="{{this.veil.feather}}"><output>{{this.veil.feather}}</output></label>
+                <div class="ib-map-gm-only">GM view only</div>
+                <div class="ib-map-gm-row">
+                    <label class="ib-map-switch">Stripes <input type="checkbox" name="veil.gmHatch" {{#if this.veil.gmHatch}}checked{{/if}}></label>
+                    {{#if this.veil.gmHatch}}
+                    <label class="ib-map-gm-opacity">Opacity <input type="range" name="veil.gmHatchOpacity" min="5" max="100" step="5" value="{{this.veil.gmHatchOpacity}}"><output>{{this.veil.gmHatchOpacity}}</output></label>
+                    <span class="ib-map-stepper">Size
+                        <button type="button" data-action="hatchSize" data-step="-{{this.veil.hatchStep}}" aria-label="Smaller stripes" {{#if this.veil.hatchAtMin}}disabled{{/if}}><i class="fa-solid fa-minus"></i></button>
+                        <input type="number" name="veil.gmHatchSize" min="{{this.veil.hatchMin}}" max="{{this.veil.hatchMax}}" step="{{this.veil.hatchStep}}" value="{{this.veil.gmHatchSize}}">
+                        <button type="button" data-action="hatchSize" data-step="{{this.veil.hatchStep}}" aria-label="Larger stripes" {{#if this.veil.hatchAtMax}}disabled{{/if}}><i class="fa-solid fa-plus"></i></button>
+                    </span>
+                    {{/if}}
+                </div>
                 {{/unless}}
             </div>
             {{/if}}

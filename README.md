@@ -41,7 +41,7 @@ A to-do list for the board: **Create List** in the toolbar (or *Convert toâ€¦ â†
 
 Case Files now has a **Maps** tab. Instead of making the players explore with token vision, you uncover the map one area at a time.
 
-- **Drop a Scene** on the Maps tab. It gets covered by a **Veil**: *Faint* (blurred, faded map), *Black*, or *None*. Tweak the look with the sliders.
+- **Drop a Scene** on the Maps tab. Its map regions get covered by a **Veil** until you reveal them: *Faint* (blurred, faded map), *Black*, or *None*. The rest of the scene stays visible. Tweak the look with the sliders. You see the veil in diagonal stripes with the map clear between them; set their opacity, or switch them off for a faint full veil, in the veil look panel (GM view only).
 - **Add regions** with the *Add region* button: it opens Foundry's region tools with the rectangle picked, so you just drag one out (switch to another shape if you like). Click it again for each new region. Regions drawn that way join the map and get a row in the Maps tab: **click its toggle to reveal it** to the players. *Reveal all / Veil all* works for the whole scene.
 - **Your other regions stay out**: traps, teleports or sounds are never listed or revealed. To use regions the scene already has, open **List regions**: every region shows as a tag; click a tag's coloured dot to put it on the map (or *All*), click its name to select that region on the canvas.
 - **Illustrations**: click or drop an image on a region's thumbnail. Whoever sees the region sees the picture painted over that area (videos loop too).
