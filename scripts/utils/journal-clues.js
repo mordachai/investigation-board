@@ -22,9 +22,9 @@ import {
  *   image pins the same control there as a hotspot, stored in the page's
  *   `flags.investigation-board.hotspots` = [{id, type, key, label, x, y}] (x/y in 0–1).
  *
- * Revelation maps: `@Reveal[RegionUuid]{Label}` (drag a region row from the Case Files Maps tab;
+ * Revelation maps: `@Reveal[RegionUuid]{Label}` (drag a region row from the Case Files Scenes tab;
  * also as an image-page hotspot) veils/reveals that region of its map; the label pans to it.
- * `@Map[SceneUuid]{Label}` (drag a scene's name from the Maps tab; also a hotspot) controls a
+ * `@Map[SceneUuid]{Label}` (drag a scene's name from the Scenes tab; also a hotspot) controls a
  * whole map: reveal all / veil all, and a menu showing one of its alternate maps to every
  * player (or the normal map). Its photo is the map everyone sees now.
  *
@@ -207,7 +207,7 @@ function updateRevealControl(el) {
     img.hidden = !pic;
   }
 
-  setLinkTip(el, gm ? "Find on map · double-click: Maps" : "Find on map");
+  setLinkTip(el, gm ? "Find on map · double-click: Scenes" : "Find on map");
 
   const reveal = el.querySelector(".ib-clue-reveal");
   const state = REVEAL_STATE[level];
@@ -219,7 +219,7 @@ function updateRevealControl(el) {
   if (region) {
     const sight = level === "seers" ? getSight(regionSight(region))?.name : null;
     tip = `${REVEAL_TITLE[level]}${sight ? ` (${sight})` : ""}`;
-    if (!isRevelationScene(region.parent) || !isMapRegion(region)) tip += " · not in Maps";
+    if (!isRevelationScene(region.parent) || !isMapRegion(region)) tip += " · not in Scenes";
     else if (gm) tip += ` · click: ${REVEAL_NEXT[nextReveal(region)]}`;
   }
   reveal.dataset.ibTip = tip;
@@ -275,7 +275,7 @@ function updateMapControl(el) {
     if (pic && img.getAttribute("src") !== pic) img.src = pic;
     img.hidden = !pic;
   }
-  setLinkTip(el, gm ? "View (only you) · double-click: Maps" : "Map");
+  setLinkTip(el, gm ? "View (only you) · double-click: Scenes" : "Map");
 
   // Reveal all / veil all
   const reveal = el.querySelector(".ib-clue-reveal");
@@ -289,12 +289,12 @@ function updateMapControl(el) {
   setIcon(reveal.querySelector("i"), all ? "circle-check" : "cloud");
   reveal.dataset.ibTip = `${shown}/${regions.length} revealed${gm ? ` · ${all ? "veil all" : "reveal all"}` : ""}`;
 
-  // Alternate map shown to everyone
+  // Alternate reality shown to everyone
   const alt = el.querySelector(".ib-clue-alt");
   alt.hidden = !(gm && inMaps && showableAlternates(scene).length);
   alt.classList.toggle("is-active", !!everyone);
-  alt.dataset.ibTip = everyone ? `Everyone sees ${getSight(everyone)?.name ?? "?"}` : "Alternate map for everyone";
-  if (!inMaps && scene) reveal.dataset.ibTip = "Not in Maps";
+  alt.dataset.ibTip = everyone ? `Everyone sees ${getSight(everyone)?.name ?? "?"}` : "Alternate reality for everyone";
+  if (!inMaps && scene) reveal.dataset.ibTip = "Not in Scenes";
 
   el.querySelector(".ib-clue-show").hidden = true;
   el.querySelector(".ib-clue-activate").hidden = true;
@@ -455,7 +455,7 @@ export async function pressControl(control, part = "reveal") {
       if (c.type !== "reveal") return cycleClue(c.key);
       const region = regionOf(c.key);
       if (!region) return ui.notifications.warn("Investigation Board: that region no longer exists.");
-      if (!isMapRegion(region)) return ui.notifications.warn(`Investigation Board: "${region.name}" isn't a map region (Maps tab → List regions).`);
+      if (!isMapRegion(region)) return ui.notifications.warn(`Investigation Board: "${region.name}" isn't a map region (Scenes tab → List regions).`);
       return cycleReveal(region);
     }
     case "activate": return activate(c);

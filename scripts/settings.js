@@ -250,7 +250,7 @@ export const registerSettings = function() {
     onChange: () => refreshCaseUI()
   });
 
-  // Revelation maps: alternate maps (stored as "sights") = named map layers only their seers
+  // Revelation maps: alternate realities (stored as "sights") = named map layers only their seers
   // see ({[id]: {id, name, item: {name, img}|null, users: [userId], sort}}). See utils/revelation.js.
   game.settings.register(MODULE_ID, "sights", {
     scope: "world",
@@ -266,14 +266,6 @@ export const registerSettings = function() {
     config: false,
     type: String,
     default: "fade"
-  });
-
-  // Maps tab: the Alternate Maps section folded away, per GM.
-  game.settings.register(MODULE_ID, "mapsAltCollapsed", {
-    scope: "client",
-    config: false,
-    type: Boolean,
-    default: false
   });
 
   // Case Files row order inside each group, per GM: "manual" (GM order) | "kind" | "alpha".

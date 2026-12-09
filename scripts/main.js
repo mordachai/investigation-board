@@ -21,7 +21,7 @@ import { registerCaseHooks, reconcileCaseFiles, getEntry, findEntryBySource, att
 import { registerJournalClues } from "./utils/journal-clues.js";
 import { registerAdventureHooks } from "./utils/adventure.js";
 import { registerRevelation } from "./canvas/revelation-layer.js";
-import { registerMapsHooks, MAP_REGION_DRAG, MAP_SCENE_DRAG, ALT_MAP_DRAG } from "./apps/case-maps.js";
+import { registerMapsHooks, MAP_REGION_DRAG, MAP_SCENE_DRAG } from "./apps/case-maps.js";
 import { registerTips } from "./utils/tips.js";
 import { registerApi } from "./api.js";
 import { getActorDisplayName, getDefaultInk } from "./utils/helpers.js";
@@ -191,7 +191,7 @@ Hooks.on("dropCanvasData", (canvas, data, event) => {
   }
 
   // A Maps region row is meant for journals (reveal control); on the canvas it does nothing.
-  if ([MAP_REGION_DRAG, MAP_SCENE_DRAG, ALT_MAP_DRAG].includes(data.type)) return false;
+  if ([MAP_REGION_DRAG, MAP_SCENE_DRAG].includes(data.type)) return false;
 
   if (!isBoardActive()) return true;
 
@@ -273,7 +273,7 @@ Hooks.once("init", () => {
   registerJournalClues();
   registerTips();         // delayed, above-the-element tooltips (data-ib-tip)
   registerRevelation();   // revelation maps: veil, illustrations, what players can see
-  registerMapsHooks();    // Case Files Maps tab live refresh
+  registerMapsHooks();    // Case Files Scenes / Alternate Realities tabs live refresh
   registerAdventureHooks(); // Case Files + alternate maps travel inside Adventure compendiums
   registerApi(); // investigationBoard.* / game.modules.get("investigation-board").api
   CONFIG.Drawing.objectClass = CustomDrawing;

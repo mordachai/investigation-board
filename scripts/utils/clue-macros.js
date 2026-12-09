@@ -9,7 +9,7 @@ import { revelationScenes, isRevelationScene, isMapRegion, sortedRegions, region
  * that journal control runs.
  *
  *   Case Files Macros / Clues / <group>   discovery cycle, Activate: …
- *   Case Files Macros / Maps / <scene>    each region's reveal cycle, Reveal all: …
+ *   Case Files Macros / Scenes / <scene>    each region's reveal cycle, Reveal all: …
  *
  * Macros are tagged `flags.investigation-board.control = {type, key, part}`: making them again
  * updates them in place (name, icon, command, folder) and never duplicates them. A macro whose
@@ -202,7 +202,7 @@ export async function makeClueMacros(entries = getEntries(), { quiet = false } =
 export async function makeMapMacros(scenes = revelationScenes(), { quiet = false } = {}) {
   if (!isGM()) return;
   const root = await folder("root", ROOT);
-  const maps = await folder("maps", "Maps", root);
+  const maps = await folder("maps", "Scenes", root);   // was "Maps": renamed on the next run
   const batches = [];
   for (const scene of scenes.filter(isRevelationScene)) {
     batches.push({ folder: await folder(`scene:${scene.id}`, scene.name, maps), specs: sceneSpecs(scene) });

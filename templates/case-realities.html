@@ -1,0 +1,82 @@
+    <div class="ib-case-toolbar">
+        <input type="search" class="ib-case-filter" placeholder="Filter" value="{{filter}}" data-focus-key="filter" aria-label="Filter">
+        <select name="defaultTransition" class="ib-map-transition" data-ib-tip="Default transition" aria-label="Default transition">
+            {{#each transitions}}<option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+        </select>
+        <button type="button" class="ib-case-icon-btn" data-action="addSight" data-ib-tip="New alternate reality" aria-label="New alternate reality">
+            <i class="fa-solid fa-plus"></i>
+        </button>
+    </div>
+
+    <div class="ib-case-body ib-realities">
+        {{#if empty}}
+        <div class="ib-case-empty">
+            <i class="fa-solid {{altIcon}}"></i>
+            <span>Another map of a scene that only some players see · <a data-action="addSight">make one</a></span>
+        </div>
+        {{/if}}
+
+        {{#each realities}}
+        <section class="ib-sight {{#if this.collapsed}}collapsed{{/if}}" data-sight-id="{{this.id}}" data-search="{{this.search}}">
+            <div class="ib-sight-head">
+                <a class="ib-case-chevron" data-action="toggleRealityCollapse" aria-label="Collapse"><i class="fa-solid fa-chevron-down"></i></a>
+                <a class="ib-sight-preview {{#if this.previewing}}active{{/if}}" data-action="previewSight" data-ib-tip="Preview (only you)" aria-label="Preview" aria-pressed="{{#if this.previewing}}true{{else}}false{{/if}}"><i class="fa-solid {{this.icon}}"></i></a>
+                <input type="text" class="ib-case-label ib-sight-name" name="sightName" value="{{this.name}}" data-focus-key="sname:{{this.id}}" aria-label="Alternate reality name">
+                <div class="ib-sight-item {{#unless this.item}}is-empty{{/unless}}" data-ib-tip="Key item · drop an Item">
+                    {{#if this.item}}
+                    {{#if this.item.img}}<img src="{{this.item.img}}" alt="">{{/if}}<span>{{this.item.name}}</span>
+                    <a class="ib-sight-item-clear" data-action="clearSightItem" data-ib-tip="Remove key item"><i class="fa-solid fa-xmark"></i></a>
+                    {{else}}
+                    <i class="fa-solid fa-key"></i><span>Key item</span>
+                    {{/if}}
+                </div>
+                <a class="ib-case-tool ib-case-hover" data-action="removeSight" data-ib-tip="Delete everywhere"><i class="fa-solid fa-trash"></i></a>
+            </div>
+            <div class="ib-sight-seers">
+                {{#each this.seers}}
+                <a class="ib-chip {{#if this.on}}is-on{{/if}} {{#if this.viaItem}}is-item{{/if}}" data-action="toggleSeer" data-user-id="{{this.id}}" data-ib-tip="{{this.tip}}" style="--ib-chip-color: {{this.color}}">{{#if this.viaItem}}<i class="fa-solid fa-key"></i>{{/if}}{{this.name}}</a>
+                {{else}}
+                <span class="ib-map-hint">No players yet</span>
+                {{/each}}
+                <select name="sightTransition" class="ib-map-transition" data-ib-tip="Transition" aria-label="Transition">
+                    {{#each this.transitions}}<option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+                </select>
+            </div>
+
+            {{#if this.collapsed}}
+            <div class="ib-sight-used">
+                {{#if this.usedOn.length}}
+                <span class="ib-map-hint">On:</span>
+                {{#each this.usedOn}}
+                <a class="ib-chip ib-sight-used-chip" data-action="gotoReality" data-scene-id="{{this.sceneId}}" data-ib-tip="Show">{{#if this.video}}<video src="{{this.src}}" muted preload="metadata"></video>{{else}}<img src="{{this.src}}" alt="">{{/if}}<span>{{this.name}}</span></a>
+                {{/each}}
+                {{else}}
+                <span class="ib-map-hint">No map on any scene yet</span>
+                {{/if}}
+            </div>
+            {{else}}
+            <div class="ib-reality-scenes">
+                {{#each this.scenes}}
+                <div class="ib-reality-scene {{#if this.everyone}}is-everyone{{/if}}" data-scene-id="{{this.sceneId}}" data-search="{{this.search}}">
+                    <span class="ib-reality-scene-name">{{this.name}}</span>
+                    <div class="ib-reality-slots">
+                        {{#each this.slots}}
+                        <div class="ib-map-alt {{#unless this.src}}is-empty{{/unless}}" {{#if this.levelId}}data-level-id="{{this.levelId}}"{{/if}} data-action="pickAlternate" data-ib-tip="{{#if this.src}}Click or drop to change{{else}}Normal map · click or drop one{{/if}}">
+                            {{#if this.src}}{{#if this.video}}<video src="{{this.src}}" muted preload="metadata"></video>{{else}}<img src="{{this.src}}" alt="">{{/if}}{{else}}<span class="ib-map-alt-drop"><i class="fa-solid fa-plus"></i></span>{{/if}}
+                            {{#if this.levelName}}<span class="ib-map-alt-name"><i class="fa-solid fa-stairs"></i> {{this.levelName}}</span>{{/if}}
+                            {{#if this.src}}<a class="ib-map-alt-clear" data-action="clearAlternate" data-ib-tip="Clear" aria-label="Clear"><i class="fa-solid fa-xmark"></i></a>{{/if}}
+                        </div>
+                        {{/each}}
+                    </div>
+                    {{#if this.anySrc}}
+                    <a class="ib-map-alt-all {{#if this.everyone}}active{{/if}}" data-action="toggleEveryone" data-ib-tip="{{#if this.everyone}}Shown to everyone{{else}}Show to everyone{{/if}}" aria-label="Show to everyone" aria-pressed="{{#if this.everyone}}true{{else}}false{{/if}}"><i class="fa-solid fa-users"></i></a>
+                    {{/if}}
+                </div>
+                {{else}}
+                <div class="ib-map-hint">No scenes yet · add one in the Scenes tab</div>
+                {{/each}}
+            </div>
+            {{/if}}
+        </section>
+        {{/each}}
+    </div>

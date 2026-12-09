@@ -235,7 +235,9 @@ const regionData = r => ({
 const srcOf = src => src?.documentName === "Scene" ? src.background?.src ?? null : src;
 
 /**
- * Alternate maps: a different map that only its seers see, on the scenes that use it
+ * Alternate realities (first called "alternate maps", the name the API keeps; both work:
+ * `investigationBoard.realities` = `investigationBoard.maps.alternates`): a different map that
+ * only its seers see, on the scenes that have an image of it
  * (everyone else, on the same scene, sees the normal map with the same tokens and lights).
  * Given as object, id or name.
  */
@@ -297,7 +299,7 @@ const alternates = {
   carries: (target, user = game.user) => { const s = sightOf(target); return !!s && holdsSightItem(userOf(user), s); },
 
   /**
-   * The alternate maps a scene uses. Images are per Scene Level: `src` is the one on the viewed
+   * The alternate maps a scene uses (those with an image there). Images are per Scene Level: `src` is the one on the viewed
    * level (another scene: its initial level), null = none there; `images` = {levelId: src}.
    * @returns {{id: string, name: string, src: string|null, images: object}[]}
    */
@@ -315,10 +317,11 @@ const alternates = {
   },
 
   /**
-   * Use it on a scene, optionally with its image there. GM only.
+   * Use it on a scene: set its image there. A scene uses an alternate map while it has an
+   * image there, so without `src` this changes nothing. GM only.
    * @param {*} scene
    * @param {*} target - id or name
-   * @param {string|Scene} [src] - image/video path, or a Scene whose map is used; omitted keeps the current one
+   * @param {string|Scene} [src] - image/video path, or a Scene whose map is used
    * @param {{level?: Level|string}} [options] - the level the image is for (default as in `image()`)
    */
   attach(scene, target, src, { level } = {}) {
@@ -329,7 +332,7 @@ const alternates = {
 
   /**
    * Set its image on a scene and level (uses it there if it wasn't). null = no image there (its
-   * seers see that level's normal map). GM only.
+   * seers see that level's normal map; the last one cleared, the scene stops using it). GM only.
    */
   setImage: (scene, target, src, options) => alternates.attach(scene, target, src ?? null, options),
 
@@ -347,7 +350,7 @@ const alternates = {
 };
 
 const maps = {
-  /** Open Case Files on the Maps tab. GM only. */
+  /** Open Case Files on the Scenes tab. GM only. */
   open: () => CaseFiles.open({ tab: "maps" }),
 
   /** @returns {object[]} Every Maps scene with its veil and regions. */
@@ -360,7 +363,7 @@ const maps = {
   regions: scene => sortedRegions(sceneOf(scene)).map(regionData),
 
   /**
-   * Make regions map regions (listed in the Maps tab, revealable). Only map regions take part
+   * Make regions map regions (listed in the Scenes tab, revealable). Only map regions take part
    * in the veil: the GM's other regions (traps, teleports…) stay under it. GM only.
    * @param {*} regions - Regions, UUIDs or names (on `options.scene`, default the viewed scene)
    */
@@ -434,7 +437,7 @@ const maps = {
   },
 
   /**
-   * Make (or refresh) script macros in "Case Files Macros / Maps / <scene>": each region's reveal
+   * Make (or refresh) script macros in "Case Files Macros / Scenes / <scene>": each region's reveal
    * cycle and the scene's reveal all / veil all. Macros of regions or scenes no longer in Maps
    * are deleted. GM only.
    * @param {*} [scenes] - default: every Maps scene
@@ -488,10 +491,14 @@ export const api = Object.freeze({
   open: Object.freeze({
     caseFiles: () => caseFiles.open(),
     maps: () => maps.open(),
+    scenes: () => maps.open(),
+    realities: () => CaseFiles.open({ tab: "realities" }),
     batchEdit: () => new BatchEditDialog().render(true),
   }),
   caseFiles: Object.freeze(caseFiles),
   maps: Object.freeze(maps),
+  scenes: maps,   // same object: the tab was called Maps before
+  realities: maps.alternates,
   controls: Object.freeze(controls),
 });
 

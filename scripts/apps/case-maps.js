@@ -4,25 +4,23 @@ import {
   VEIL_PRESETS, GM_HATCH_SIZE, clampHatchSize, revelationScenes, addMapScene, removeMapScene, veilOf, updateVeil,
   sortedRegions, allSortedRegions, isMapRegion, setMapRegions, toggleRevealAll,
   revealOf, nextReveal, regionSight, regionImage, cycleReveal, resetMaps,
-  setRegionSight, setRegionImage, panToRegion, isRevelationScene, alternateOf, setAlternate,
-  sceneAlternates, attachAlternate, detachAlternate, everyoneOf, setEveryone,
-  transitionTypes, defaultTransition, getSights, createSight, updateSight, toggleSeer, removeSight, holdsSightItem, anySightItem,
+  setRegionSight, setRegionImage, panToRegion, isRevelationScene, getSights, anySightItem,
   getGMView, setGMView, levelToView,
 } from "../utils/revelation.js";
 import { makeMapMacros } from "../utils/clue-macros.js";
+import { sceneRealities } from "./case-realities.js";
 
 /**
- * The Case Files "Maps" tab: revelation scenes, their regions and the world's alternate maps
- * ("sights" in code). Context and handlers only — the window (apps/case-files.js) wires them in.
+ * The Case Files "Scenes" tab (id "maps"; called Maps before): revelation scenes and their regions, with a chip per alternate
+ * reality loaded on the scene (those are set up in the Alternate Realities tab,
+ * apps/case-realities.js). Context and handlers only — the window (apps/case-files.js) wires them in.
  */
 
 /** Drag payload of a region row: into a journal page (reveal control) or onto an image page. */
 export const MAP_REGION_DRAG = "IBMapRegion";
 /** Drag payload of a Maps scene (its name): into a journal page, a map control. */
 export const MAP_SCENE_DRAG = "IBMapScene";
-/** Drag payload of an alternate map (from the Alternate Maps section onto a scene). */
-export const ALT_MAP_DRAG = "IBAltMap";
-/** Font Awesome icon of alternate maps and of the "seers only" state. */
+/** Font Awesome icon of alternate realities and of the "seers only" state. */
 export const ALT_ICON = "fa-layer-group";
 
 const MARKERS = {
@@ -35,7 +33,6 @@ const NEXT_HINT = { hidden: "veil", seers: "seers only", all: "reveal" };
 const pct = v => Math.round((v ?? 0) * 100);
 const VIDEO_EXT = () => Object.keys(CONST.VIDEO_FILE_EXTENSIONS);
 const isVideo = src => !!src && VIDEO_EXT().some(ext => src.toLowerCase().split("?")[0].endsWith(`.${ext}`));
-const altSectionCollapsed = () => game.settings.get(MODULE_ID, "mapsAltCollapsed");
 
 /**
  * Foundry's Scene Levels (v14): on a scene with more than one, which level group a region is
@@ -87,34 +84,16 @@ function groupByLevel(scene, items) {
 /* -------------------------------------------- */
 
 /**
- * @param {{collapsed: Set<string>, veilOpen: Set<string>, listOpen: Set<string>, altPicker: string|null}} state
+ * @param {{collapsed: Set<string>, veilOpen: Set<string>, listOpen: Set<string>}} state
  *   window-local UI state
  */
-export function prepareMapsContext({ collapsed, veilOpen, listOpen, altPicker }) {
+export function prepareMapsContext({ collapsed, veilOpen, listOpen }) {
   const sights = getSights();
   const sightName = new Map(sights.map(s => [s.id, s.name]));
-  const players = game.users.filter(u => !u.isGM);
   const view = getGMView();
+  const mapScenes = revelationScenes();
 
-  const sightViews = sights.map(s => ({
-    ...s,
-    icon: ALT_ICON,
-    transitions: [{ id: "", label: "Default effect" }, ...transitionTypes()]
-      .map(t => ({ ...t, selected: (s.transition || "") === t.id })),
-    previewing: view.sight === s.id,
-    seers: players.map(u => {
-      const manual = s.users.includes(u.id);
-      const viaItem = holdsSightItem(u, s);
-      const tip = viaItem ? `Seer: carries ${s.item.name}` : manual ? "Seer" : "Not a seer";
-      return { id: u.id, name: u.name, color: u.color?.css ?? "#888", on: manual || viaItem, manual, viaItem, tip };
-    }),
-  }));
-
-  const scenes = revelationScenes().map(scene => {
-    const attached = sceneAlternates(scene);
-    const multiLevel = (scene.levels?.size ?? 0) > 1;
-    const used = new Set(attached.map(a => a.sight.id));
-    const everyone = everyoneOf(scene);
+  const scenes = mapScenes.map(scene => {
     const regions = groupByLevel(scene, sortedRegions(scene).map(r => {
       const level = revealOf(r);
       const sight = regionSight(r);
@@ -131,9 +110,7 @@ export function prepareMapsContext({ collapsed, veilOpen, listOpen, altPicker })
         icon: ALT_ICON,
         level,
         marker: { ...m, hint: `${m.title} · click: ${NEXT_HINT[nextReveal(r)]}` },
-        // The scene's alternate maps (and the region's own, should it no longer be attached).
-        sightOptions: sights.filter(s => used.has(s.id) || s.id === sight)
-          .map(s => ({ id: s.id, name: s.name, selected: s.id === sight })),
+        sightOptions: sights.map(s => ({ id: s.id, name: s.name, selected: s.id === sight })),
         search: r.name.toLowerCase(),
       };
     })).map(({ doc, ...item }) => item);
@@ -162,19 +139,7 @@ export function prepareMapsContext({ collapsed, veilOpen, listOpen, altPicker })
       listing,
       allRegions,
       allOn: allRegions.length > 0 && allRegions.every(r => r.on),
-      // One image per Scene Level: a slot per level when the scene has several.
-      alternates: attached.map(({ sight, src, images }) => {
-        const levels = multiLevel ? scene.levels.sorted.map(l => {
-          const s = images[l.id] ?? null;
-          return { id: l.id, name: l.name, src: s, video: isVideo(s) };
-        }) : null;
-        return {
-          id: sight.id, name: sight.name, src, video: isVideo(src), icon: ALT_ICON, everyone: everyone === sight.id,
-          levels, anySrc: Object.keys(images).length > 0,
-        };
-      }),
-      picking: altPicker === scene.id,
-      pickable: sights.filter(s => !used.has(s.id)).map(s => ({ id: s.id, name: s.name })),
+      realities: sceneRealities(scene),
       veilOff: v.off,
       outlines: v.gmOutline !== false,
       allRevealed: regions.length > 0 && regions.every(r => r.level === "all"),
@@ -193,12 +158,6 @@ export function prepareMapsContext({ collapsed, veilOpen, listOpen, altPicker })
   });
 
   return {
-    sights: sightViews,
-    hasSights: sights.length > 0,
-    sightCount: sights.length,
-    altCollapsed: altSectionCollapsed(),
-    altIcon: ALT_ICON,
-    transitions: transitionTypes().map(t => ({ ...t, selected: t.id === defaultTransition() })),
     scenes,
     asPlayer: view.asPlayer,
     anyRevealed: scenes.some(s => s.revealedCount),
@@ -217,7 +176,7 @@ const regionOf = target => {
 };
 
 /**
- * Regions drawn on this scene (id) while the Regions tools stay active after the Maps tab's
+ * Regions drawn on this scene (id) while the Regions tools stay active after the Scenes tab's
  * "Add region" button join the map. Client-side; dropped when the Regions layer is left.
  */
 let drawingFor = null;
@@ -236,16 +195,6 @@ async function selectOnMap(region) {
   const b = region.bounds;
   if (b?.width) canvas.animatePan({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
 }
-const sightIdOf = target => target?.closest?.("[data-sight-id]")?.dataset.sightId;
-/** The Scene Level of an alternate-map slot (multi-level scenes), else undefined (the default level). */
-const levelOfSlot = target => target?.closest?.("[data-level-id]")?.dataset.levelId || undefined;
-
-/** Show a just-made alternate map with its name ready to type (opens the section if folded). */
-async function focusNewAlternate(app, id) {
-  if (altSectionCollapsed()) await game.settings.set(MODULE_ID, "mapsAltCollapsed", false);
-  app._focusAfterRender({ key: `sname:${id}`, select: true });
-  app.render();
-}
 
 /** Re-draw this client's canvas for a GM-view change and re-render the window. */
 function applyView(app, patch) {
@@ -261,25 +210,6 @@ function applyView(app, patch) {
 export const MAPS_ACTIONS = {
   /** "View as players": the full veil on this client, as an ordinary player sees it. */
   toggleAsPlayer() { applyView(this, { asPlayer: !getGMView().asPlayer }); },
-
-  /** See (only you) what an alternate map's seers see. */
-  previewSight(event, target) {
-    const id = sightIdOf(target);
-    applyView(this, { sight: getGMView().sight === id ? null : id });
-  },
-
-  async addSight() {
-    const id = await createSight();
-    await focusNewAlternate(this, id);
-  },
-  async toggleAltSection(event, target) {
-    const collapsed = !altSectionCollapsed();
-    target.closest(".ib-map-sights")?.classList.toggle("collapsed", collapsed);
-    await game.settings.set(MODULE_ID, "mapsAltCollapsed", collapsed);
-  },
-  removeSight: (event, target) => removeSight(sightIdOf(target)),
-  clearSightItem: (event, target) => updateSight(sightIdOf(target), { item: null }),
-  toggleSeer: (event, target) => toggleSeer(sightIdOf(target), target.dataset.userId),
 
   resetMaps: () => resetMaps(),
   makeMapMacros: () => makeMapMacros(),
@@ -347,60 +277,6 @@ export const MAPS_ACTIONS = {
     if (regions.length) return setMapRegions(regions, !regions.every(isMapRegion));
   },
 
-  /** The scene's "+": choose an alternate map to use here (or make the first one straight away). */
-  async openAltPicker(event, target) {
-    const scene = sceneOf(target);
-    if (!scene) return;
-    if (!getSights().length) {
-      const id = await createSight();
-      if (!id) return;
-      await attachAlternate(scene, id);
-      return focusNewAlternate(this, id);
-    }
-    this._mapsState.altPicker = this._mapsState.altPicker === scene.id ? null : scene.id;
-    this.render();
-  },
-  async attachAlternate(event, target) {
-    this._mapsState.altPicker = null;
-    await attachAlternate(sceneOf(target), sightIdOf(target));
-    this.render();
-  },
-  /** The picker's "New": a new alternate map (listed in the Alternate Maps section) used on this scene. */
-  async newAlternateHere(event, target) {
-    const scene = sceneOf(target);
-    this._mapsState.altPicker = null;
-    const id = await createSight();
-    if (!id) return;
-    await attachAlternate(scene, id);
-    await focusNewAlternate(this, id);
-  },
-  detachAlternate: (event, target) => detachAlternate(sceneOf(target), sightIdOf(target)),
-  /** Show this alternate map to every player on the scene, or back to the normal map. */
-  toggleEveryone(event, target) {
-    const scene = sceneOf(target), id = sightIdOf(target);
-    if (scene && id) return setEveryone(scene, everyoneOf(scene) === id ? null : id);
-  },
-
-  /**
-   * An alternate map's image on this scene (on the slot's level, if the scene has several):
-   * pick an image or video with Foundry's FilePicker.
-   */
-  pickAlternate(event, target) {
-    const scene = sceneOf(target), id = sightIdOf(target), level = levelOfSlot(target);
-    if (!scene || !id) return;
-    const FilePicker = foundry.applications.apps.FilePicker.implementation;
-    new FilePicker({
-      type: "imagevideo",
-      current: alternateOf(scene, id, level) ?? "",
-      callback: path => setAlternate(scene, id, path, level),
-    }).render({ force: true });
-  },
-  /** Remove an alternate map's image from one level (its seers see that level's normal map). */
-  clearAlternateLevel(event, target) {
-    const scene = sceneOf(target), id = sightIdOf(target), level = levelOfSlot(target);
-    if (scene && id && level) return setAlternate(scene, id, "", level);
-  },
-
   /** Reveal every map region of the scene to everyone, or veil them all once they all are. */
   toggleSceneReveal: (event, target) => toggleRevealAll(sceneOf(target)),
 
@@ -454,7 +330,7 @@ const VEIL_FIELDS = {
   "veil.gmHatchSize": v => ({ gmHatchSize: clampHatchSize(v) }),
 };
 
-/** A committed field in the Maps tab. @returns {boolean} whether it was one of ours */
+/** A committed field in the Scenes tab. @returns {boolean} whether it was one of ours */
 export function onMapsChange(target) {
   switch (target.name) {
     case "regionName": {
@@ -465,15 +341,6 @@ export function onMapsChange(target) {
     }
     case "regionSight":
       setRegionSight(regionOf(target), target.value || null);
-      return true;
-    case "sightName":
-      updateSight(sightIdOf(target), { name: target.value });
-      return true;
-    case "sightTransition":
-      updateSight(sightIdOf(target), { transition: target.value || null });
-      return true;
-    case "defaultTransition":
-      game.settings.set(MODULE_ID, "mapsTransition", target.value);
       return true;
   }
   const veil = VEIL_FIELDS[target.name];
@@ -495,13 +362,6 @@ export function onMapsInput(target) {
 /* -------------------------------------------- */
 
 export function onMapsDragStart(event) {
-  const handle = event.target.closest?.(".ib-sight-preview");
-  const altId = sightIdOf(handle);
-  if (altId) {
-    event.dataTransfer.setData("text/plain", JSON.stringify({ type: ALT_MAP_DRAG, id: altId }));
-    event.dataTransfer.effectAllowed = "copy";
-    return true;
-  }
   const name = event.target.closest?.(".ib-map-scene-name");
   const scene = sceneOf(name);
   if (scene) {
@@ -518,7 +378,7 @@ export function onMapsDragStart(event) {
   return true;
 }
 
-export const mapsDropTarget = event => event.target.closest?.(".ib-sight-item, .ib-map-thumb, .ib-map-alt, .ib-map-scene, .ib-case-body");
+export const mapsDropTarget = event => event.target.closest?.(".ib-map-thumb, .ib-map-scene, .ib-case-body");
 
 /**
  * Image path a drop can give an illustration or alternate map, or null.
@@ -526,7 +386,7 @@ export const mapsDropTarget = event => event.target.closest?.(".ib-sight-item, .
  * @param {{scenes?: boolean, levelName?: string}} [options] - scenes: a dropped Scene gives its
  *   map (its level of that name, if it has one)
  */
-async function imageFromDrop(data, { scenes = false, levelName } = {}) {
+export async function imageFromDrop(data, { scenes = false, levelName } = {}) {
   if (data?.type === "Tile") return data.texture?.src ?? null;     // FilePicker / tile browser
   if (data?.type === "IBCaseEntry") {
     const { getEntry } = await import("../utils/case-files.js");
@@ -546,25 +406,6 @@ async function imageFromDrop(data, { scenes = false, levelName } = {}) {
 export async function onMapsDrop(event, data) {
   const target = mapsDropTarget(event);
   if (!target) return;
-
-  if (data?.type === ALT_MAP_DRAG) {
-    const scene = sceneOf(target);
-    if (!scene) return ui.notifications.warn("Investigation Board: drop an alternate map on a scene to use it there.");
-    return attachAlternate(scene, data.id);
-  }
-
-  if (target.matches(".ib-sight-item")) {
-    const item = data?.type === "Item" && data.uuid ? await fromUuid(data.uuid) : null;
-    if (!item) return ui.notifications.warn("Investigation Board: drop an Item here. Whoever's character carries one by that name is a seer.");
-    return updateSight(sightIdOf(target), { item });
-  }
-
-  if (target.matches(".ib-map-alt")) {
-    const scene = sceneOf(target), level = levelOfSlot(target);
-    const src = await imageFromDrop(data, { scenes: true, levelName: level && scene?.levels?.get(level)?.name });
-    if (!src) return ui.notifications.warn("Investigation Board: drop an image or a Scene (its map is used) to set this alternate map's image.");
-    return setAlternate(scene, sightIdOf(target), src, level);
-  }
 
   if (target.matches(".ib-map-thumb")) {
     const src = await imageFromDrop(data);
@@ -599,7 +440,7 @@ export function registerMapsHooks() {
   const app = () => foundry.applications.instances.get("ib-case-files");
   const rerender = foundry.utils.debounce(() => {
     const a = app();
-    if (a?.rendered && a.tab === "maps") a.render();
+    if (a?.rendered && a.tab !== "clues") a.render();   // Scenes and Alternate Realities
   }, 120);
 
   const onScene = (scene, changes) => {

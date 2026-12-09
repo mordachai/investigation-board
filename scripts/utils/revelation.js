@@ -3,7 +3,7 @@ import { MODULE_ID } from "../config.js";
 /**
  * Revelation maps — reveal a scene region by region instead of making players explore it.
  *
- * - A scene joins by being dropped on the Case Files "Maps" tab: `flags.investigation-board
+ * - A scene joins by being dropped on the Case Files "Scenes" tab: `flags.investigation-board
  *   .revelation = {enabled, sort, veil}`. Players then see a veil over everything except
  *   the regions revealed to them (drawn client-side, see canvas/revelation-layer.js).
  *   The veil can be switched off (`veil.off`) for a scene that only needs alternate maps.
@@ -34,10 +34,10 @@ export const DEFAULT_VEIL = Object.freeze({
 /**
  * The GM's view of the veil (GM only; "view as players" shows the real look): in diagonal
  * stripes with the map clear between them, at this opacity. Not in the presets, so picking a
- * preset keeps them. gmOutline: the GM's region outlines on this scene (Maps tab header toggle).
+ * preset keeps them. gmOutline: the GM's region outlines on this scene (Scenes tab header toggle).
  */
 export const GM_HATCH_DEFAULTS = Object.freeze({ gmHatch: true, gmHatchOpacity: 0.55, gmHatchSize: 100, gmOutline: true });
-/** Stripe size limits (one stripe + one gap, world px) and the step of the Maps tab buttons. */
+/** Stripe size limits (one stripe + one gap, world px) and the step of the Scenes tab buttons. */
 export const GM_HATCH_SIZE = Object.freeze({ min: 10, max: 500, step: 10 });
 export const clampHatchSize = v => Math.clamp(Math.round(Number(v) || GM_HATCH_DEFAULTS.gmHatchSize), GM_HATCH_SIZE.min, GM_HATCH_SIZE.max);
 export const VEIL_PRESETS = Object.freeze({
@@ -101,12 +101,12 @@ export function alternateOf(scene, sightId, levelId) {
   return null;
 }
 
-/** Whether the scene uses this alternate map (attached, with or without its image). */
+/** Whether the scene uses this alternate map: it has an image there, on at least one level. */
 export const hasAlternate = (scene, sightId) =>
-  !!getSight(sightId) && mapOf(scene)?.alternates?.[sightId] !== undefined;
+  !!getSight(sightId) && Object.keys(alternateImages(scene, sightId)).length > 0;
 
 /**
- * The alternate maps a scene uses, in their order: `[{sight, src, images}]` (src: the image on
+ * The alternate maps a scene uses (those with an image there), in their order: `[{sight, src, images}]` (src: the image on
  * the viewed / initial level, null = none; images: by level id, levels with one only).
  */
 export function sceneAlternates(scene) {
@@ -115,8 +115,10 @@ export function sceneAlternates(scene) {
 }
 
 /**
- * Attach an alternate map to a scene with this image on a level (null/"" = attached, no image
- * there). Level: id, default the viewed level on the viewed scene, else the initial one.
+ * Set an alternate map's image on a scene and level (null/"" = none there: its seers see that
+ * level's normal map). A scene uses an alternate map exactly while it has an image there, so
+ * clearing the last one takes it off the scene. Level: id, default the viewed level on the
+ * viewed scene, else the initial one.
  */
 export function setAlternate(scene, sightId, src, levelId) {
   if (!isGM() || !scene || !getSight(sightId)) return;
@@ -125,14 +127,15 @@ export function setAlternate(scene, sightId, src, levelId) {
   // One level: it has a single image, so blank any other (one stored under a replaced level).
   if ((scene.levels?.size ?? 0) <= 1) for (const k of Object.keys(images)) images[k] = "";
   images[id] = src || "";
+  if (!Object.values(images).some(Boolean)) return detachAlternate(scene, sightId);
   return scene.update({ [altPath(sightId)]: images });
 }
 
-/** Attach an alternate map to a scene (keeps its image if it already has one). */
-export function attachAlternate(scene, sightId) {
-  if (hasAlternate(scene, sightId)) return;
-  return setAlternate(scene, sightId, "");
-}
+/**
+ * Kept for the API: an alternate map is used on a scene once it has an image there, so this
+ * changes nothing (set an image with `setAlternate()`).
+ */
+export function attachAlternate(scene, sightId) {}
 
 /** Take an alternate map off a scene (its image too): its seers see the scene's own map there. */
 export function detachAlternate(scene, sightId) {
@@ -179,7 +182,7 @@ export function transitionOf(sightId) {
   return t ? { type: t.filterType ?? id, duration: t.defaultDuration ?? 1500 } : null;
 }
 
-/** Scenes in the Maps tab, in the GM's order. */
+/** Scenes in the Scenes tab, in the GM's order. */
 export function revelationScenes() {
   return game.scenes.filter(isRevelationScene)
     .sort((a, b) => ((mapOf(a).sort ?? 0) - (mapOf(b).sort ?? 0)) || a.name.localeCompare(b.name));
@@ -188,7 +191,7 @@ export function revelationScenes() {
 export async function addMapScene(scene) {
   if (!isGM() || scene?.documentName !== "Scene") return false;
   if (isRevelationScene(scene)) {
-    ui.notifications.info(`Investigation Board: "${scene.name}" is already in Maps.`);
+    ui.notifications.info(`Investigation Board: "${scene.name}" is already in Scenes.`);
     return false;
   }
   const sort = revelationScenes().reduce((m, s) => Math.max(m, mapOf(s).sort ?? 0), 0) + 10;
@@ -196,7 +199,7 @@ export async function addMapScene(scene) {
   return true;
 }
 
-/** Take a scene out of Maps: no veil any more. Its regions keep their state for a re-add. */
+/** Take a scene out of the Scenes tab: no veil any more. Its regions keep their state for a re-add. */
 export function removeMapScene(scene) {
   if (!isGM() || !scene) return;
   return scene.update({ [`flags.${MODULE_ID}.revelation.enabled`]: false });
@@ -292,7 +295,7 @@ const byName = (a, b) => a.name.localeCompare(b.name, game.i18n.lang, { sensitiv
 /** A scene's map regions, by name. */
 export const sortedRegions = scene => mapRegions(scene).sort(byName);
 
-/** Every region of a scene, map or not, by name (the Maps tab's region list). */
+/** Every region of a scene, map or not, by name (the Scenes tab's region list). */
 export const allSortedRegions = scene => [...(scene?.regions ?? [])].sort(byName);
 
 /**
@@ -362,7 +365,7 @@ function mutateSights(fn) {
   return run;
 }
 
-export function createSight(name = "New Alternate Map") {
+export function createSight(name = "New Alternate Reality") {
   if (!isGM()) return;
   return mutateSights(data => {
     const id = foundry.utils.randomID();
@@ -399,7 +402,7 @@ export async function importSights(list) {
     for (const s of list) {
       if (!s?.id || data[s.id]) continue;
       data[s.id] = {
-        id: s.id, name: String(s.name || "Alternate Map"),
+        id: s.id, name: String(s.name || "Alternate Reality"),
         item: s.item?.name ? { name: s.item.name, img: s.item.img ?? null } : null,
         users: [], sort, transition: s.transition || null,
       };

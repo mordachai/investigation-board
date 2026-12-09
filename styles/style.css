@@ -3127,7 +3127,11 @@ input.ib-case-group-name {
   border-bottom: 1px solid rgba(128, 128, 128, 0.3);
 }
 .ib-case-tab {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   text-align: center;
   padding: 4px 8px;
   border: 1px solid transparent;
@@ -3156,30 +3160,18 @@ input.ib-case-group-name {
 /* ============================================ */
 
 /* Sights: one compact block each — preview, name, key item, seer chips */
-.ib-map-sights { margin-bottom: 6px; }
-.ib-map-sights-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 2px 4px;
-  border-bottom: 1px solid rgba(128, 128, 128, 0.3);
-}
-.ib-map-sights-title { flex: 1; font-weight: 700; font-size: 13px; cursor: pointer; }
-.ib-map-sights-title:hover { text-shadow: none; }
-.ib-map-sights-title > i { color: var(--ib-case-partial); margin-right: 2px; }
-.ib-map-sights-count { font-weight: 400; opacity: 0.6; }
-.ib-map-sights.collapsed .ib-case-chevron i { transform: rotate(-90deg); }
-.ib-map-sights.collapsed .ib-map-sights-list { display: none; }
-.ib-map-sights-list { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
-.ib-map-sights-empty a { text-decoration: underline; cursor: pointer; }
-.ib-sight-preview[draggable="true"] { cursor: grab; }
 .ib-sight {
   padding: 4px 6px 6px;
   border-radius: 4px;
   background: var(--ib-case-row);
   border-left: 3px solid var(--ib-case-partial);
 }
+.ib-realities { display: flex; flex-direction: column; gap: 6px; }
 .ib-sight-head { display: flex; align-items: center; gap: 6px; }
+.ib-sight.collapsed .ib-case-chevron i { transform: rotate(-90deg); }
+.ib-sight.is-flash { animation: ib-map-alt-flash 1.2s ease-out; }
+.ib-sight .ib-case-empty a,
+.ib-case-empty a[data-action] { text-decoration: underline; cursor: pointer; }
 .ib-sight:hover .ib-case-hover { visibility: visible; }
 .ib-sight-preview { opacity: 0.5; font-size: 14px; }
 .ib-sight-preview:hover { opacity: 1; text-shadow: none; }
@@ -3206,7 +3198,14 @@ input.ib-case-group-name {
 .ib-sight-item-clear { opacity: 0.5; font-size: 10px; }
 .ib-sight-item-clear:hover { opacity: 1; }
 
-.ib-sight-seers { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; padding-left: 22px; }
+.ib-sight-seers { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; padding-left: 40px; }
+/* Where the alternate map is loaded: a chip per Maps scene with an image of it */
+.ib-sight-used { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 5px; padding-left: 40px; }
+.ib-sight-used .ib-map-hint { font-size: 11px; }
+.ib-sight-used-chip { max-width: 160px; padding-left: 2px; cursor: pointer; }
+.ib-sight-used-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ib-sight-used-chip img,
+.ib-sight-used-chip video { width: 22px; height: 15px; border: none; border-radius: 6px; object-fit: cover; flex: none; }
 .ib-chip {
   display: inline-flex;
   align-items: center;
@@ -3405,7 +3404,6 @@ input.ib-case-group-name {
 @container ib-case (max-width: 420px) {
   .ib-map-scene > .ib-case-group-header { flex-wrap: wrap; row-gap: 4px; }
   .ib-map-scene > .ib-case-group-header .ib-map-scene-name { flex: 1 1 calc(100% - 26px); }
-  .ib-map-scene > .ib-case-group-header .ib-map-alt-add { margin-left: 20px; }
 }
 .ib-map-thumb-corner.is-clear:hover { background: #a02020; }
 .ib-map-sight-select {
@@ -3420,72 +3418,93 @@ input.ib-case-group-name {
 }
 .ib-case-drop-hint a { text-decoration: underline; cursor: pointer; }
 
-/* Alternate maps: one slot per sight under a Maps scene header */
-.ib-map-alts { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; }
+/* Alternate Realities tab: a card per reality, a row per Maps scene with its image slot (one
+   per Scene Level on a scene with several). Filled = its image there; empty (dashed, muted) =
+   its seers see the normal map there. */
+.ib-reality-scenes { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; padding-left: 40px; }
+.ib-reality-scenes > .ib-map-hint { padding: 2px 0; }
+.ib-reality-scene {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 2px 4px 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: var(--ib-panel);
+}
+.ib-reality-scene[hidden] { display: none; }
+.ib-reality-scene.is-everyone { border-color: var(--ib-case-accent); box-shadow: inset 0 0 0 1px var(--ib-case-accent); }
+.ib-reality-scene.is-flash { animation: ib-map-alt-flash 1.2s ease-out; }
+.ib-reality-scene-name {
+  flex: 0 1 34%;
+  min-width: 60px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+.ib-reality-slots { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.ib-reality-scene > .ib-map-alt-all { flex: none; }
 .ib-map-alt {
   display: flex;
   align-items: center;
   gap: 5px;
   max-width: 100%;
-  height: 26px;
-  padding: 0 8px 0 2px;
-  border: 1px solid transparent;
+  height: 28px;
+  padding: 0 6px 0 2px;
+  border: 1px solid var(--ib-edge);
   border-radius: 4px;
   background: var(--ib-case-row);
-  border-left: 3px solid var(--ib-case-partial);
-  font-size: 12px;
+  font-size: 11px;
   white-space: nowrap;
   cursor: pointer;
 }
-.ib-map-alt > span { overflow: hidden; text-overflow: ellipsis; }
-.ib-map-alt img { width: 32px; height: 22px; border: none; border-radius: 2px; object-fit: cover; }
-.ib-map-alt > i { width: 32px; text-align: center; color: var(--ib-case-partial); }
-.ib-map-alt video { width: 32px; height: 22px; border-radius: 2px; object-fit: cover; }
-/* Used on the scene but no map chosen yet: red, so it stands out (its seers see the normal map). */
-.ib-map-alt.is-empty { border-style: dashed; border-color: #d9534f; border-left: 3px solid #d9534f; background: none; color: #d9534f; }
-.ib-map-alt.is-empty > i { color: #d9534f; }
-.ib-map-alt.is-drop-target { border-color: var(--ib-case-drop); opacity: 1; }
+.ib-map-alt-name { overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
+.ib-map-alt-name > i { font-size: 9px; opacity: 0.7; }
+.ib-map-alt img,
+.ib-map-alt video { width: 40px; height: 24px; border: none; border-radius: 2px; object-fit: cover; flex: none; }
+.ib-map-alt-drop { width: 40px; text-align: center; font-size: 10px; }
+.ib-map-alt.is-empty { border: 1px dashed var(--ib-faint); background: none; color: var(--ib-muted); }
+.ib-map-alt.is-empty:hover { border-color: var(--ib-case-partial); color: inherit; }
+.ib-map-alt.is-drop-target { border-color: var(--ib-case-drop); border-style: solid; opacity: 1; }
+/* Hover-only clear keeps its slot (no layout shift) */
 .ib-map-alt-clear { visibility: hidden; opacity: 0.5; font-size: 10px; }
 .ib-map-alt:hover .ib-map-alt-clear { visibility: visible; }
-.ib-map-alt-clear:hover { opacity: 1; }
+.ib-map-alt-clear:hover { opacity: 1; text-shadow: none; }
+@keyframes ib-map-alt-flash {
+  0%, 40% { box-shadow: 0 0 0 2px var(--ib-case-partial); }
+  100% { box-shadow: 0 0 0 2px transparent; }
+}
 
-/* Scenes with several Levels: one group per alternate map, a slot per level inside. A level
-   without an image is normal (its seers see that level's own map), so it's muted, not red;
-   the group turns red only while no level has an image. */
-.ib-map-alt-group {
-  display: flex;
-  flex-wrap: wrap;
+/* Maps tab: under a scene header, a chip per alternate reality loaded there (name → its card
+   in Alternate Realities; users icon = show to everyone) */
+.ib-map-realities { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; }
+.ib-map-reality {
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   max-width: 100%;
-  padding: 2px 6px 2px 5px;
+  height: 24px;
+  padding: 0 6px 0 2px;
   border: 1px solid transparent;
   border-left: 3px solid var(--ib-case-partial);
   border-radius: 4px;
   background: var(--ib-case-row);
+  font-size: 12px;
+  white-space: nowrap;
 }
-.ib-map-alt-group-name { display: flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
-.ib-map-alt-group-name > i { color: var(--ib-case-partial); }
-.ib-map-alt-group.is-empty { border-style: dashed; border-color: #d9534f; border-left: 3px solid #d9534f; background: none; color: #d9534f; }
-.ib-map-alt-group.is-empty .ib-map-alt-group-name > i { color: #d9534f; }
-.ib-map-alt-group.is-everyone { border-color: var(--ib-case-accent); box-shadow: inset 0 0 0 1px var(--ib-case-accent); }
-.ib-map-alt-group:hover > .ib-map-alt-detach { visibility: visible; }
-.ib-map-alt.is-level { height: 24px; padding-right: 6px; border-left-width: 1px; border-left-color: var(--ib-edge); background: var(--ib-panel); }
-.ib-map-alt.is-level.is-empty { border: 1px dashed var(--ib-faint); background: none; color: var(--ib-muted); }
-.ib-map-alt.is-level.is-empty > i { color: var(--ib-muted); font-size: 10px; }
+.ib-map-reality.is-everyone { border-color: var(--ib-case-accent); box-shadow: inset 0 0 0 1px var(--ib-case-accent); }
+.ib-map-reality-name { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.ib-map-reality-name > span { overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
+.ib-map-reality-name:hover { text-shadow: none; text-decoration: underline; }
+.ib-map-reality img,
+.ib-map-reality video { width: 30px; height: 20px; border: none; border-radius: 2px; object-fit: cover; flex: none; }
 .ib-map-presets button.active { background: var(--ib-case-accent); border-color: var(--ib-case-accent); color: #fff; }
 .theme-dark .ib-map-presets button.active { color: #1b1b1b; }
 
-/* Scene header "+": sits right after the scene name, tools stay on the right */
-.ib-map-scene span.ib-case-group-name { flex: 0 1 auto; }
-.ib-map-scene .ib-map-alt-add { margin-right: auto; opacity: 0.5; font-size: 11px; }
-.ib-map-scene .ib-map-alt-add:hover,
-.ib-map-scene .ib-map-alt-add.active { opacity: 1; }
-.ib-map-alt-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 4px 0; }
-.ib-map-alt-picker .ib-chip { opacity: 0.85; }
-.ib-map-alt-picker .ib-chip.is-new { border-style: dashed; }
-.ib-map-scene.collapsed .ib-map-alts,
-.ib-map-scene.collapsed .ib-map-alt-picker,
+.ib-map-scene.collapsed .ib-map-realities,
 .ib-map-scene.collapsed .ib-map-veil,
 .ib-map-scene.collapsed .ib-map-region-list { display: none; }
 
@@ -3535,7 +3554,7 @@ input.ib-case-group-name {
 .ib-region-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ib-region-name:hover { text-decoration: underline; }
 
-/* Alternate maps: shown to everyone, transitions */
+/* Alternate realities: shown to everyone, transitions */
 .ib-map-transition {
   height: 20px;
   width: auto;
@@ -3546,10 +3565,10 @@ input.ib-case-group-name {
   border-color: rgba(128, 128, 128, 0.35);
 }
 .ib-sight-seers .ib-map-transition { margin-left: auto; }
+.ib-case-toolbar .ib-map-transition { height: 26px; max-width: 140px; }
 .ib-map-alt-all { opacity: 0.45; font-size: 10px; }
 .ib-map-alt-all:hover { opacity: 1; text-shadow: none; }
 .ib-map-alt-all.active { opacity: 1; color: var(--ib-case-accent); }
-.ib-map-alt.is-everyone { border-color: var(--ib-case-accent); box-shadow: inset 0 0 0 1px var(--ib-case-accent); }
 .ib-map-scene-name[draggable="true"] { cursor: grab; }
 
 /* Journal map control: the "everyone sees" alternate-map button and its menu */

@@ -6,6 +6,8 @@
     </nav>
 {{#if mapsTab}}
 {{> "modules/investigation-board/templates/case-maps.html" maps}}
+{{else if realitiesTab}}
+{{> "modules/investigation-board/templates/case-realities.html" realities}}
 {{else}}
     <div class="ib-case-toolbar">
         <input type="search" class="ib-case-filter" placeholder="Filter" value="{{filter}}" data-focus-key="filter" aria-label="Filter">

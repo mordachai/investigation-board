@@ -8,8 +8,11 @@ import {
   createGroup, updateGroup, removeGroup,
 } from "../utils/case-files.js";
 import {
-  MAPS_ACTIONS, prepareMapsContext, onMapsChange, onMapsInput, onMapsDragStart, onMapsDrop, mapsDropTarget,
+  MAPS_ACTIONS, prepareMapsContext, onMapsChange, onMapsInput, onMapsDragStart, onMapsDrop, mapsDropTarget, ALT_ICON,
 } from "./case-maps.js";
+import {
+  REALITIES_ACTIONS, prepareRealitiesContext, onRealitiesChange, onRealitiesDrop, realitiesDropTarget,
+} from "./case-realities.js";
 import { makeClueMacros } from "../utils/clue-macros.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -38,15 +41,17 @@ const SORTERS = { kind: byKind, alpha: byLabel };
 
 const TABS = [
   { id: "clues", label: "Clues", icon: "fa-box-archive" },
-  { id: "maps", label: "Maps", icon: "fa-map" },
+  { id: "maps", label: "Scenes", icon: "fa-map" },   // id stays "maps" (API, macros)
+  { id: "realities", label: "Alternate Realities", icon: ALT_ICON },
 ];
 
 /**
- * Case Files — GM-only organizer, in two tabs.
+ * Case Files — GM-only organizer, in three tabs.
  * Clues: drop documents in, sort them into groups, keep GM comments, flip "revealed" to
  * show/hide their notes on the board, and drag a row onto the canvas to make a note.
- * Maps: revelation maps — veil a scene and reveal it region by region, with alternate maps
- * (see apps/case-maps.js).
+ * Scenes (id "maps"): revelation maps — veil a scene and reveal it region by region (apps/case-maps.js).
+ * Alternate Realities: other maps of those scenes that only their seers see
+ * (apps/case-realities.js).
  */
 export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
@@ -81,23 +86,29 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
       setSort: CaseFiles.#onSetSort,
       setTab: CaseFiles.#onSetTab,
       ...MAPS_ACTIONS,
+      ...REALITIES_ACTIONS,
     },
   };
 
   static PARTS = {
     content: {
       template: "modules/investigation-board/templates/case-files.html",
-      templates: ["modules/investigation-board/templates/case-maps.html"],   // Maps tab partial
+      templates: [   // tab partials
+        "modules/investigation-board/templates/case-maps.html",
+        "modules/investigation-board/templates/case-realities.html",
+      ],
       scrollable: [".ib-case-body"],
     },
   };
 
   /**
    * Open (or focus) the singleton window. GM / Assistant GM only.
-   * @param {{tab?: "clues"|"maps"}} [options] - the tab to show (default: the last one used)
+   * @param {{tab?: "clues"|"scenes"|"maps"|"realities"}} [options] - the tab to show (default: the
+   *   last one used); "scenes" and "maps" are the same tab
    */
   static open({ tab } = {}) {
     if (!game.user.isGM) return;
+    if (tab === "scenes") tab = "maps";
     if (tab && TABS.some(t => t.id === tab)) CaseFiles.#lastTab = tab;
     const existing = foundry.applications.instances.get(CaseFiles.DEFAULT_OPTIONS.id);
     if (existing) {
@@ -114,13 +125,21 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
   #filter = "";
   #focusAfterRender = null;
 
-  /** The open tab ("clues" | "maps"); the last one used is reopened. */
+  /** The open tab ("clues" | "maps" | "realities"); the last one used is reopened. */
   static #lastTab = "clues";
   #tab = CaseFiles.#lastTab;
   get tab() { return this.#tab; }
 
-  /** Maps tab UI state, local to this window: collapsed scenes, open veil panels and region lists. */
-  _mapsState = { collapsed: new Set(), veilOpen: new Set(), listOpen: new Set(), altPicker: null };
+  /** Switch to a tab (and render, even if it's already open). */
+  showTab(tab) {
+    if (TABS.some(t => t.id === tab)) this.#tab = CaseFiles.#lastTab = tab;
+    return this.render();
+  }
+
+  /** Scenes tab UI state, local to this window: collapsed scenes, open veil panels and region lists. */
+  _mapsState = { collapsed: new Set(), veilOpen: new Set(), listOpen: new Set() };
+  /** Alternate Realities tab UI state, local to this window: folded reality cards. */
+  _realitiesState = { collapsed: new Set() };
 
   /** Focus a field (by data-focus-key) after the next render, and render. */
   _focusAfterRender(focus) {
@@ -134,6 +153,9 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
     const tabs = TABS.map(t => ({ ...t, active: t.id === this.#tab }));
     if (this.#tab === "maps") {
       return { tabs, mapsTab: true, maps: { ...prepareMapsContext(this._mapsState), filter: this.#filter } };
+    }
+    if (this.#tab === "realities") {
+      return { tabs, realitiesTab: true, realities: { ...prepareRealitiesContext(this._realitiesState), filter: this.#filter } };
     }
     const entries = getEntries();
     const notes = collectNotes(entries);
@@ -272,6 +294,7 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
   async #onChange(event) {
     const t = event.target;
     if (this.#tab === "maps" && onMapsChange(t)) return;
+    if (this.#tab === "realities" && onRealitiesChange(t)) return;
     const entryId = t.closest("[data-entry-id]")?.dataset.entryId;
     const groupId = t.closest("[data-group-id]")?.dataset.groupId;
     switch (t.name) {
@@ -295,7 +318,17 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
     for (const row of this.element.querySelectorAll(".ib-case-entry")) {
       row.hidden = !!q && !row.dataset.search.includes(q);
     }
-    // Maps tab level headings: hidden while the filter hides every region row under them.
+    // Alternate Realities cards: a card whose name matches shows every scene, else only matching scenes.
+    for (const card of this.element.querySelectorAll(".ib-sight[data-search]")) {
+      const own = !q || card.dataset.search.includes(q);
+      let any = false;
+      for (const row of card.querySelectorAll(".ib-reality-scene")) {
+        row.hidden = !own && !row.dataset.search.includes(q);
+        any ||= !row.hidden;
+      }
+      card.hidden = !own && !any;
+    }
+    // Scenes tab level headings: hidden while the filter hides every region row under them.
     for (const head of this.element.querySelectorAll(".ib-case-entries > .ib-map-level-head")) {
       let row = head.nextElementSibling, any = false;
       for (; row && !row.classList.contains("ib-map-level-head"); row = row.nextElementSibling) any ||= !row.hidden;
@@ -320,6 +353,7 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
 
   #onDragStart(event) {
     if (this.#tab === "maps") return void onMapsDragStart(event);
+    if (this.#tab === "realities") return;
     const handle = event.target.closest?.(".ib-case-thumb");
     const entryId = handle?.closest("[data-entry-id]")?.dataset.entryId;
     if (!entryId) return;
@@ -329,6 +363,7 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
 
   #dropTarget(event) {
     if (this.#tab === "maps") return mapsDropTarget(event);
+    if (this.#tab === "realities") return realitiesDropTarget(event);
     return event.target.closest?.(".ib-case-entry, .ib-case-group, .ib-case-body");
   }
 
@@ -353,6 +388,7 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
     event.stopPropagation();
 
     if (this.#tab === "maps") return onMapsDrop(event, TextEditor().getDragEventData(event));
+    if (this.#tab === "realities") return onRealitiesDrop(event, TextEditor().getDragEventData(event));
     const groupId = target.closest("[data-group-id]")?.dataset.groupId || null;
     const beforeId = target.matches(".ib-case-entry") ? target.dataset.entryId : null;
     const data = TextEditor().getDragEventData(event);

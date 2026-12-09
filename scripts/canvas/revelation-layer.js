@@ -25,7 +25,7 @@ import {
  * - Players can't see or touch tokens, map notes or drawings whose centre is veiled
  *   (isVisible patches below; IB notes via isBoardHidden in connection-manager.js).
  *
- * The GM sees the veil at low opacity, unless "view as players" is on (Maps tab).
+ * The GM sees the veil at low opacity, unless "view as players" is on (Scenes tab).
  */
 
 const MASK_MAX = 2048;          // longest side of the reveal mask texture

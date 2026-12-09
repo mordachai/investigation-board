@@ -12,48 +12,6 @@
     </div>
 
     <div class="ib-case-body">
-        <section class="ib-map-sights {{#if altCollapsed}}collapsed{{/if}}" aria-label="Alternate maps">
-            <header class="ib-map-sights-header">
-                <a class="ib-case-chevron" data-action="toggleAltSection" aria-label="Collapse"><i class="fa-solid fa-chevron-down"></i></a>
-                <a class="ib-map-sights-title" data-action="toggleAltSection"><i class="fa-solid {{altIcon}}"></i> Alternate Maps{{#if sightCount}} <span class="ib-map-sights-count">{{sightCount}}</span>{{/if}}</a>
-                <select name="defaultTransition" class="ib-map-transition" data-ib-tip="Default transition" aria-label="Default transition">
-                    {{#each transitions}}<option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
-                </select>
-                <a class="ib-case-tool" data-action="addSight" data-ib-tip="New alternate map" aria-label="New alternate map"><i class="fa-solid fa-plus"></i></a>
-            </header>
-            <div class="ib-map-sights-list">
-                {{#each sights}}
-                <div class="ib-sight" data-sight-id="{{this.id}}">
-                    <div class="ib-sight-head">
-                        <a class="ib-sight-preview {{#if this.previewing}}active{{/if}}" draggable="true" data-action="previewSight" data-ib-tip="Preview (only you) · drag onto a scene" aria-label="Preview"><i class="fa-solid {{this.icon}}"></i></a>
-                        <input type="text" class="ib-case-label ib-sight-name" name="sightName" value="{{this.name}}" data-focus-key="sname:{{this.id}}" aria-label="Alternate map name">
-                        <div class="ib-sight-item {{#unless this.item}}is-empty{{/unless}}" data-ib-tip="Key item · drop an Item">
-                            {{#if this.item}}
-                            {{#if this.item.img}}<img src="{{this.item.img}}" alt="">{{/if}}<span>{{this.item.name}}</span>
-                            <a class="ib-sight-item-clear" data-action="clearSightItem" data-ib-tip="Remove key item"><i class="fa-solid fa-xmark"></i></a>
-                            {{else}}
-                            <i class="fa-solid fa-key"></i><span>Key item</span>
-                            {{/if}}
-                        </div>
-                        <a class="ib-case-tool ib-case-hover" data-action="removeSight" data-ib-tip="Delete everywhere"><i class="fa-solid fa-trash"></i></a>
-                    </div>
-                    <div class="ib-sight-seers">
-                        {{#each this.seers}}
-                        <a class="ib-chip {{#if this.on}}is-on{{/if}} {{#if this.viaItem}}is-item{{/if}}" data-action="toggleSeer" data-user-id="{{this.id}}" data-ib-tip="{{this.tip}}" style="--ib-chip-color: {{this.color}}">{{#if this.viaItem}}<i class="fa-solid fa-key"></i>{{/if}}{{this.name}}</a>
-                        {{else}}
-                        <span class="ib-map-hint">No players yet</span>
-                        {{/each}}
-                        <select name="sightTransition" class="ib-map-transition" data-ib-tip="Transition" aria-label="Transition">
-                            {{#each this.transitions}}<option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
-                        </select>
-                    </div>
-                </div>
-                {{else}}
-                <div class="ib-map-hint ib-map-sights-empty">Another map for some players · <a data-action="addSight">make one</a></div>
-                {{/each}}
-            </div>
-        </section>
-
         {{#if empty}}
         <div class="ib-case-empty">
             <i class="fa-solid fa-map"></i>
@@ -66,7 +24,6 @@
             <header class="ib-case-group-header">
                 <a class="ib-case-chevron" data-action="toggleSceneCollapse" aria-label="Collapse"><i class="fa-solid fa-chevron-down"></i></a>
                 <span class="ib-case-group-name ib-map-scene-name" draggable="true" data-ib-tip="Drag into a journal">{{this.name}}</span>
-                <a class="ib-case-tool ib-map-alt-add {{#if this.picking}}active{{/if}}" data-action="openAltPicker" data-ib-tip="Add alternate map" aria-label="Add alternate map"><i class="fa-solid fa-plus"></i></a>
                 {{#if this.count}}
                 <a class="ib-case-count ib-case-toggle{{#if this.allRevealed}} is-revealed{{else if this.revealedCount}} is-partial{{/if}}" data-action="toggleSceneReveal" data-ib-tip="{{#if this.allRevealed}}Veil all{{else}}Reveal all{{/if}}"><i class="fa-solid {{#if this.allRevealed}}fa-circle-check{{else}}fa-cloud{{/if}}"></i> {{this.revealedCount}}/{{this.count}}</a>
                 {{/if}}
@@ -79,41 +36,16 @@
                 <a class="ib-case-tool {{#if this.listing}}active{{/if}}" data-action="toggleRegionList" data-ib-tip="List regions" aria-label="List regions"><i class="fa-solid fa-list-check"></i></a>
                 <a class="ib-case-tool ib-case-hover" data-action="makeSceneMacros" data-ib-tip="Scene macros"><i class="fa-solid fa-code"></i></a>
                 <a class="ib-case-tool {{#if this.current}}active{{/if}}" data-action="viewScene" data-ib-tip="{{#if this.current}}Viewing{{else}}View (only you){{/if}}"><i class="fa-solid fa-map"></i></a>
-                <a class="ib-case-tool ib-case-hover" data-action="removeScene" data-ib-tip="Remove from Maps"><i class="fa-solid fa-xmark"></i></a>
+                <a class="ib-case-tool ib-case-hover" data-action="removeScene" data-ib-tip="Remove from Scenes"><i class="fa-solid fa-xmark"></i></a>
             </header>
 
-            {{#if this.picking}}
-            <div class="ib-map-alt-picker">
-                <span class="ib-map-hint">Use here:</span>
-                {{#each this.pickable}}<a class="ib-chip" data-action="attachAlternate" data-sight-id="{{this.id}}">{{this.name}}</a>{{/each}}
-                <a class="ib-chip is-new" data-action="newAlternateHere"><i class="fa-solid fa-plus"></i> New</a>
-            </div>
-            {{/if}}
-
-            {{#if this.alternates.length}}
-            <div class="ib-map-alts">
-                {{#each this.alternates}}
-                {{#if this.levels}}
-                <div class="ib-map-alt-group {{#unless this.anySrc}}is-empty{{/unless}} {{#if this.everyone}}is-everyone{{/if}}" data-sight-id="{{this.id}}">
-                    <span class="ib-map-alt-group-name"><i class="fa-solid {{this.icon}}"></i> {{this.name}}</span>
-                    {{#if this.anySrc}}<a class="ib-map-alt-all {{#if this.everyone}}active{{/if}}" data-action="toggleEveryone" data-ib-tip="{{#if this.everyone}}Shown to everyone{{else}}Show to everyone{{/if}}"><i class="fa-solid fa-users"></i></a>{{/if}}
-                    {{#each this.levels}}
-                    <div class="ib-map-alt is-level {{#unless this.src}}is-empty{{/unless}}" data-level-id="{{this.id}}" data-action="pickAlternate" data-ib-tip="{{#if this.src}}Click or drop to change{{else}}Normal map here · click or drop one{{/if}}">
-                        {{#if this.src}}{{#if this.video}}<video src="{{this.src}}" muted preload="metadata"></video>{{else}}<img src="{{this.src}}" alt="">{{/if}}{{else}}<i class="fa-solid fa-stairs"></i>{{/if}}
-                        <span>{{this.name}}</span>
-                        {{#if this.src}}<a class="ib-map-alt-clear" data-action="clearAlternateLevel" data-ib-tip="Clear this level"><i class="fa-solid fa-xmark"></i></a>{{/if}}
-                    </div>
-                    {{/each}}
-                    <a class="ib-map-alt-clear ib-map-alt-detach" data-action="detachAlternate" data-ib-tip="Remove from scene"><i class="fa-solid fa-xmark"></i></a>
-                </div>
-                {{else}}
-                <div class="ib-map-alt {{#unless this.src}}is-empty{{/unless}} {{#if this.everyone}}is-everyone{{/if}}" data-sight-id="{{this.id}}" data-action="pickAlternate" data-ib-tip="{{#if this.src}}Click or drop to change{{else}}No map yet · click or drop one{{/if}}">
-                    {{#if this.src}}<a class="ib-map-alt-all {{#if this.everyone}}active{{/if}}" data-action="toggleEveryone" data-ib-tip="{{#if this.everyone}}Shown to everyone{{else}}Show to everyone{{/if}}"><i class="fa-solid fa-users"></i></a>{{/if}}
-                    {{#if this.src}}{{#if this.video}}<video src="{{this.src}}" muted preload="metadata"></video>{{else}}<img src="{{this.src}}" alt="">{{/if}}{{else}}<i class="fa-solid {{this.icon}}"></i>{{/if}}
-                    <span>{{this.name}}</span>
-                    <a class="ib-map-alt-clear" data-action="detachAlternate" data-ib-tip="Remove from scene"><i class="fa-solid fa-xmark"></i></a>
-                </div>
-                {{/if}}
+            {{#if this.realities.length}}
+            <div class="ib-map-realities">
+                {{#each this.realities}}
+                <span class="ib-map-reality {{#if this.everyone}}is-everyone{{/if}}" data-sight-id="{{this.id}}">
+                    <a class="ib-map-reality-name" data-action="gotoReality" data-ib-tip="Edit in Alternate Realities">{{#if this.video}}<video src="{{this.src}}" muted preload="metadata"></video>{{else}}<img src="{{this.src}}" alt="">{{/if}}<span>{{this.name}}</span></a>
+                    <a class="ib-map-alt-all {{#if this.everyone}}active{{/if}}" data-action="toggleEveryone" data-ib-tip="{{#if this.everyone}}Shown to everyone{{else}}Show to everyone{{/if}}" aria-label="Show to everyone" aria-pressed="{{#if this.everyone}}true{{else}}false{{/if}}"><i class="fa-solid fa-users"></i></a>
+                </span>
                 {{/each}}
             </div>
             {{/if}}

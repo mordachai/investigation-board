@@ -207,7 +207,7 @@ async function onImport(adventure) {
       : { added: 0 };
     const parts = [];
     if (res.added) parts.push(`${res.added} clue${res.added === 1 ? "" : "s"}`);
-    if (alts) parts.push(`${alts} alternate map${alts === 1 ? "" : "s"}`);
+    if (alts) parts.push(`${alts} alternate realit${alts === 1 ? "y" : "ies"}`);
     if (parts.length) ui.notifications.info(`Investigation Board: ${parts.join(" and ")} added from "${adventure.name}".`);
   } catch (err) {
     console.error("Investigation Board: adventure import failed", err);
