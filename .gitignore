@@ -36,3 +36,10 @@ npm-debug.log*
 *tmpclaude*
 
 working_files/
+# AI assistants and dev notes (kept locally, not published)
+.claude/
+.claudeignore
+CLAUDE.md
+GEMINI.md
+CODE-REVIEW.md
+plans/
