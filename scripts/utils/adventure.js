@@ -70,7 +70,7 @@ function inventory(content) {
     const rev = flagsOf(s).revelation;
     for (const id of Object.keys(rev?.alternates ?? {})) sightIds.add(id);
     if (rev?.everyone) sightIds.add(rev.everyone);
-    for (const r of s.regions ?? []) if (flagsOf(r).sight) sightIds.add(flagsOf(r).sight);
+    for (const r of s.regions ?? []) if (flagsOf(r).mapRegion && flagsOf(r).sight) sightIds.add(flagsOf(r).sight);
   }
   return { uuids, revealIds, mediaPaths, clueKeys, sightIds };
 }

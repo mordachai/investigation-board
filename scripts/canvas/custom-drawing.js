@@ -3,7 +3,7 @@ import { isBoardActive, getBoardLayer } from "./board.js";
 import { collaborativeUpdate, collaborativeDelete, socket, activeGlobalSounds, activeVideoBroadcasts } from "../utils/socket-handler.js";
 import { truncateText, resolvePinImage, getAvailablePinFiles, pickPinFileForDrawing, resolveStampImage, getAvailableStampFiles, getActiveTheme, resolveInk, openDocument, mediaModeOf } from "../utils/helpers.js";
 import { NotePreviewer } from "../apps/note-previewer.js";
-import { getEntry } from "../utils/case-files.js";
+import { getEntry, canAddNote, addNotes, similarEntries, attachNotes } from "../utils/case-files.js";
 import { VideoPlayer } from "../apps/video-player.js";
 import { drawAllConnectionLines, beginConnectionFrom, resetPinConnectionState, updateIncomingConnections, isBoardHidden, isInheritedHidden, isUnderVeil } from "./connection-manager.js";
 
@@ -771,6 +771,69 @@ export class CustomDrawing extends Drawing {
         await this.document.update({ hidden: !isHidden });
       };
       menu.appendChild(toggleVisOption);
+
+      // A note made before its asset was in Case Files: put it in (with the other
+      // selected notes, when this one is selected), so it reveals with its entry.
+      // A note with no source but the same picture as an entry (e.g. a "???" photo whose
+      // entry was removed and added again) is offered that entry first, so the asset
+      // isn't in Case Files twice; "New Entry" stays for a note that really is new.
+      const similar = similarEntries(this.document);
+      const addNew = async () => {
+        const notes = this.controlled
+          ? (getBoardLayer()?.controlled ?? []).map(p => p.document)
+          : [this.document];
+        const added = await addNotes(notes);
+        ui.notifications.info(added
+          ? `Investigation Board: ${added} ${added === 1 ? "entry" : "entries"} added to Case Files.`
+          : "Investigation Board: already in Case Files.");
+      };
+      if (similar.length) {
+        const addItem = document.createElement('div');
+        addItem.classList.add('ib-context-menu-item', 'ib-has-submenu');
+        addItem.innerHTML = '<i class="fas fa-box-archive"></i><span style="flex:1">Add to Case Files</span><i class="fas fa-caret-right"></i>';
+        const submenu = document.createElement('div');
+        submenu.classList.add('ib-submenu');
+        addItem.appendChild(submenu);
+        for (const entry of similar) {
+          const item = document.createElement('div');
+          item.classList.add('ib-context-menu-item');
+          item.innerHTML = '<i class="fas fa-link"></i> ';
+          item.append(entry.label);   // text node: labels are never parsed as HTML
+          item.onclick = async (e) => {
+            e.stopPropagation();
+            menu.remove();
+            if (await attachNotes(entry.id, [this.document])) {
+              ui.notifications.info(`Investigation Board: note joined "${entry.label}" in Case Files.`);
+            }
+          };
+          submenu.appendChild(item);
+        }
+        if (canAddNote(this.document)) {
+          const sep = document.createElement('div');
+          sep.classList.add('ib-context-separator');
+          submenu.appendChild(sep);
+          const newItem = document.createElement('div');
+          newItem.classList.add('ib-context-menu-item');
+          newItem.innerHTML = '<i class="fas fa-plus"></i> New Entry';
+          newItem.onclick = async (e) => {
+            e.stopPropagation();
+            menu.remove();
+            await addNew();
+          };
+          submenu.appendChild(newItem);
+        }
+        menu.appendChild(addItem);
+      } else if (canAddNote(this.document)) {
+        const addOption = document.createElement('div');
+        addOption.innerHTML = '<i class="fas fa-box-archive"></i> Add to Case Files';
+        addOption.classList.add('ib-context-menu-item');
+        addOption.onclick = async (e) => {
+          e.stopPropagation();
+          menu.remove();
+          await addNew();
+        };
+        menu.appendChild(addOption);
+      }
     }
 
     // Linked Object Option

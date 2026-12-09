@@ -8,7 +8,7 @@ import {
 import { MAP_REGION_DRAG, MAP_SCENE_DRAG } from "../apps/case-maps.js";
 import {
   revealOf, nextReveal, cycleReveal, panToRegion, regionImage, regionSight, getSight, isRevelationScene,
-  setReveal, sceneAlternates, everyoneOf, setEveryone, alternateOf,
+  isMapRegion, mapRegions, toggleRevealAll, sceneAlternates, everyoneOf, setEveryone, alternateOf,
 } from "./revelation.js";
 
 /**
@@ -219,7 +219,7 @@ function updateRevealControl(el) {
   if (region) {
     const sight = level === "seers" ? getSight(regionSight(region))?.name : null;
     tip = `${REVEAL_TITLE[level]}${sight ? ` (${sight})` : ""}`;
-    if (!isRevelationScene(region.parent)) tip += " · not in Maps";
+    if (!isRevelationScene(region.parent) || !isMapRegion(region)) tip += " · not in Maps";
     else if (gm) tip += ` · click: ${REVEAL_NEXT[nextReveal(region)]}`;
   }
   reveal.dataset.ibTip = tip;
@@ -279,7 +279,7 @@ function updateMapControl(el) {
 
   // Reveal all / veil all
   const reveal = el.querySelector(".ib-clue-reveal");
-  const regions = inMaps ? scene.regions.contents : [];
+  const regions = inMaps ? mapRegions(scene) : [];
   const shown = regions.filter(r => revealOf(r) !== "hidden").length;
   const all = regions.length > 0 && regions.every(r => revealOf(r) === "all");
   const state = all ? "full" : shown ? "partial" : "hidden";
@@ -454,7 +454,9 @@ export async function pressControl(control, part = "reveal") {
       if (c.type === "map") return toggleMapReveal(c);
       if (c.type !== "reveal") return cycleClue(c.key);
       const region = regionOf(c.key);
-      return region ? cycleReveal(region) : ui.notifications.warn("Investigation Board: that region no longer exists.");
+      if (!region) return ui.notifications.warn("Investigation Board: that region no longer exists.");
+      if (!isMapRegion(region)) return ui.notifications.warn(`Investigation Board: "${region.name}" isn't a map region (Maps tab → List regions).`);
+      return cycleReveal(region);
     }
     case "activate": return activate(c);
     case "show": return isGM() && showClue(c.key);
@@ -525,13 +527,8 @@ function bindControls(container, { signal } = {}) {
   ], { jQuery: false, fixed: true });
 }
 
-/** A map control's reveal button: reveal every region to everyone, or veil them all once they all are. */
-function toggleMapReveal(c) {
-  const scene = sceneOf(c.key);
-  if (!scene?.regions.size) return;
-  const all = scene.regions.every(r => revealOf(r) === "all");
-  return setReveal(scene.regions.contents, all ? "hidden" : "all");
-}
+/** A map control's reveal button: reveal every map region to everyone, or veil them all once they all are. */
+const toggleMapReveal = c => toggleRevealAll(sceneOf(c.key));
 
 /**
  * A map control's menu: the normal map or one of the scene's alternate maps, for every player.

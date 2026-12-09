@@ -1230,7 +1230,7 @@ export async function createNoteFromEntry(entry, { x: dropX = null, y: dropY = n
     data = buildNoteCreateData({
       ...place(width, height), width, height,
       fillColor: "#000000", fillAlpha: 0.001,
-      flags: { type: "handout", text: "", linkedObject: "", image: entry.image, revealId: entry.id },
+      flags: { type: "handout", text: "", linkedObject: "", image: entry.image, revealId: entry.id, revealSource: entry.sourceUuid ?? null },
     });
   } else if (entry.kind === "text") {
     const { width, height } = getNoteDimensions("index");
@@ -1244,7 +1244,7 @@ export async function createNoteFromEntry(entry, { x: dropX = null, y: dropY = n
         tint: game.settings.get(MODULE_ID, "defaultNoteColor") || "#ffffff",
         textColor: ink,
         linkedObject: "",
-        revealId: entry.id,
+        revealId: entry.id, revealSource: entry.sourceUuid ?? null,
       },
     });
   } else if (["actor", "item", "scene"].includes(entry.kind)) {
@@ -1258,7 +1258,7 @@ export async function createNoteFromEntry(entry, { x: dropX = null, y: dropY = n
         image: entry.image || "modules/investigation-board/assets/placeholder.webp",
         textColor: ink,
         linkedObject: "",
-        revealId: entry.id,
+        revealId: entry.id, revealSource: entry.sourceUuid ?? null,
       },
     });
   } else if (entry.kind === "audio" || entry.kind === "video") {
@@ -1278,7 +1278,7 @@ export async function createNoteFromEntry(entry, { x: dropX = null, y: dropY = n
         [video ? "videoPath" : "audioPath"]: src,
         ...(video ? { pinColor: "none", videoFormat: "crt" } : {}),
         linkedObject: "",
-        revealId: entry.id,
+        revealId: entry.id, revealSource: entry.sourceUuid ?? null,
       },
     });
   }

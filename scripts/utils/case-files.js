@@ -82,9 +82,13 @@ function mediaOf(flags) {
 }
 const mediaKey = (kind, src) => `${kind}:${src}`;
 
-/** What makes an entry unique: its source document, or (bare media files) its file. */
+/**
+ * What makes an entry unique: its source document, (bare media files) its file, or
+ * (entries made from a note, see `addNotes()`) its own id.
+ */
 function identityOf(entry) {
-  return entry?.sourceUuid || (entry?.src ? mediaKey(entry.kind, entry.src) : null);
+  return entry?.sourceUuid || (entry?.src ? mediaKey(entry.kind, entry.src) : null)
+    || (entry?.id ? `entry:${entry.id}` : null);
 }
 
 /**
@@ -112,23 +116,94 @@ export function discoveryOf(entry) {
 }
 
 /**
+ * A Foundry-style 16-character id derived from a key (a source UUID, or a bare media
+ * file's `kind:src`). An entry's id comes from its source, so removing a document from
+ * Case Files and adding it again gives the same id, and notes made from it reconnect.
+ */
+export function stableEntryId(key) {
+  const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  let id = "";
+  for (let round = 0; id.length < 16; round++) {
+    // FNV-1a over "round:key", one character per byte of the 32-bit result (4 per round)
+    let h = 0x811c9dc5;
+    const s = `${round}:${key}`;
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+    for (let b = 0; b < 4 && id.length < 16; b++) id += chars[((h >>> (b * 8)) & 0xff) % 62];
+  }
+  return id;
+}
+
+/**
+ * The compendium document a world document was imported from (Foundry's own
+ * `_stats.compendiumSource`), or null. A note linked to the compendium copy and an entry
+ * for the world copy (or the reverse) are the same clue.
+ */
+function compendiumSourceOf(uuid) {
+  if (!uuid || uuid.startsWith("Compendium.")) return null;
+  try {
+    return fromUuidSync(uuid, { strict: false })?._stats?.compendiumSource ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Lookup tables for matching notes against a set of entries. */
+function noteIndex(entries) {
+  const byUuid = new Map();
+  for (const e of entries) {
+    if (!e.sourceUuid) continue;
+    byUuid.set(e.sourceUuid, e.id);
+  }
+  // Second pass, so an entry's own UUID always wins over another entry's compendium alias.
+  for (const e of entries) {
+    const alias = compendiumSourceOf(e.sourceUuid);
+    if (alias && !byUuid.has(alias)) byUuid.set(alias, e.id);
+  }
+  return {
+    live: read().entries,
+    ids: new Set(entries.map(e => e.id)),
+    byUuid,
+    bySrc: new Map(entries.filter(e => MEDIA_KINDS.has(e.kind) && e.src).map(e => [mediaKey(e.kind, e.src), e.id])),
+  };
+}
+
+/** Entry id for a document UUID: the UUID itself, or the compendium document it came from. */
+function byDocument(idx, uuid) {
+  if (!uuid) return null;
+  return idx.byUuid.get(uuid) ?? idx.byUuid.get(compendiumSourceOf(uuid)) ?? null;
+}
+
+/**
+ * Which of the indexed entries a note belongs to (its id), or null. Only ids, never file
+ * paths or names (those differ between worlds and asset folders). In order: the entry it
+ * was made from or joined to (`revealId`; if that entry exists but isn't indexed, the
+ * note is another entry's), its linked document, the source document stored when it was
+ * made (`revealSource`), and for media notes their file (a bare media entry's identity).
+ */
+function matchNote(flags, idx) {
+  if (flags.revealId) {
+    if (idx.ids.has(flags.revealId)) return flags.revealId;
+    if (idx.live[flags.revealId]) return null;
+  }
+  const id = byDocument(idx, linkedUuid(flags)) ?? byDocument(idx, flags.revealSource);
+  if (id) return id;
+  const m = mediaOf(flags);
+  return m ? idx.bySrc.get(mediaKey(m.kind, m.src)) ?? null : null;
+}
+
+/**
  * Every IB note made from, or linked to, the given entries — across all scenes.
  * @param {object[]} [entries]
  * @returns {Map<string, {scene: Scene, drawing: DrawingDocument}[]>} keyed by entry id
  */
 export function collectNotes(entries = getEntries()) {
   const byId = new Map(entries.map(e => [e.id, []]));
-  const byUuid = new Map(entries.filter(e => e.sourceUuid).map(e => [e.sourceUuid, e.id]));
-  const bySrc = new Map(entries.filter(e => MEDIA_KINDS.has(e.kind) && e.src).map(e => [mediaKey(e.kind, e.src), e.id]));
+  const idx = noteIndex(entries);
   for (const scene of game.scenes) {
     for (const drawing of scene.drawings) {
       const flags = drawing.flags?.[MODULE_ID];
       if (!flags?.type) continue;
-      let id = byId.has(flags.revealId) ? flags.revealId : byUuid.get(linkedUuid(flags));
-      if (!id && bySrc.size) {
-        const m = mediaOf(flags);
-        if (m) id = bySrc.get(mediaKey(m.kind, m.src));
-      }
+      const id = matchNote(flags, idx);
       if (id) byId.get(id).push({ scene, drawing });
     }
   }
@@ -267,7 +342,7 @@ export async function addDocuments(docs, groupId = null, { quiet = false } = {})
     const kind = kindOf(src);
     if (!kind) continue;
     const entry = {
-      id: foundry.utils.randomID(),
+      id: stableEntryId(src.uuid),   // same document, same id: its old notes reconnect
       kind,
       sourceUuid: src.uuid,
       label: (kind === "actor" ? getActorDisplayName(src) : src.name) || "Untitled",
@@ -312,6 +387,7 @@ export async function addDocuments(docs, groupId = null, { quiet = false } = {})
     }
     let sort = nextSort(inGroup(data, gid));
     for (const e of fresh) {
+      if (data.entries[e.id]) e.id = foundry.utils.randomID();   // id taken (hash clash): any free id
       e.groupId = gid;
       e.sort = sort;
       sort += 10;
@@ -321,6 +397,7 @@ export async function addDocuments(docs, groupId = null, { quiet = false } = {})
   });
 
   if (!added && !quiet) ui.notifications.info("Investigation Board: already in Case Files.");
+  if (added) await repairNotes();
   return added ?? 0;
 }
 
@@ -400,10 +477,9 @@ async function pushLabel(entry) {
 /** Entry a note's flags belong to (made from it, or linked to its source), or null. */
 function entryOf(flags) {
   if (!flags?.type) return null;
-  const entry = (flags.revealId && getEntry(flags.revealId)) || findEntryBySource(linkedUuid(flags));
-  if (entry) return entry;
-  const m = mediaOf(flags);
-  return m ? getEntries().find(e => e.kind === m.kind && e.src === m.src) ?? null : null;
+  const idx = noteIndex(getEntries());
+  const id = matchNote(flags, idx);
+  return id ? idx.live[id] : null;
 }
 
 /** Entry whose name a note shows (matching note type), or null. */
@@ -570,7 +646,7 @@ async function syncPageAccess(entries) {
   const { NONE, OBSERVER, INHERIT } = CONST.DOCUMENT_OWNERSHIP_LEVELS;
   const byJournal = new Map();
   for (const e of entries) {
-    if (e.kind !== "image" && e.kind !== "text") continue;
+    if ((e.kind !== "image" && e.kind !== "text") || !e.sourceUuid) continue;
     const page = fromUuidSync(e.sourceUuid, { strict: false });
     if (page?.documentName !== "JournalEntryPage" || page.pack || !page.parent) continue;
     if (!byJournal.has(page.parent)) byJournal.set(page.parent, new Map());
@@ -785,6 +861,7 @@ export async function importCaseFiles(json) {
   });
   if (!result) return { added: 0, skipped: inEntries.length, groups: 0 };
 
+  await repairNotes();
   for (const e of result.added) if (e.kind === "actor") await syncNoteNames(e);
   await syncNoteVisibility(result.added);
   // Only grant, never take away: an import shouldn't hide what this world already shows.
@@ -836,6 +913,7 @@ export async function reconcileCaseFiles() {
   if (!isActiveGM()) return;
   await migrateLegacy();
   await registerMediaNotes(game.scenes.contents.flatMap(s => s.drawings.contents));
+  await repairNotes();
   for (const entry of getEntries()) {
     await syncEntry(entry.id);
     await adoptOfflineLabel(getEntry(entry.id) ?? entry);
@@ -895,7 +973,7 @@ async function registerMediaNotes(drawings) {
     let added = 0;
     for (const [key, f] of files) {
       if (known.has(key)) continue;
-      const id = foundry.utils.randomID();
+      const id = data.entries[stableEntryId(key)] ? foundry.utils.randomID() : stableEntryId(key);
       data.entries[id] = {
         id, kind: f.kind, sourceUuid: null, src: f.src, label: f.label, image: f.image,
         comment: "", revealed: f.notes.every(d => !d.hidden),
@@ -919,6 +997,215 @@ function queueMedia(drawing) {
   if (!isActiveGM() || !mediaOf(drawing.flags?.[MODULE_ID])) return;
   pendingMedia.add(drawing);
   flushMedia();
+}
+
+/* -------------------------------------------- */
+/*  Notes already on the board                  */
+/* -------------------------------------------- */
+
+/** The Case Files entry a note belongs to, or null. */
+export function entryOfNote(drawing) {
+  return entryOf(drawing?.flags?.[MODULE_ID]);
+}
+
+// A note with no usable source becomes an entry of its own: its picture or its text.
+const NOTE_KIND = { photo: "image", handout: "image", sticky: "text", index: "text", document: "text" };
+const NOTE_NAME = { photo: "Photo", handout: "Handout", sticky: "Sticky Note", index: "Index Card", document: "Document" };
+
+/**
+ * Entries a source-less note may stand for, offered in its "Add to Case Files" menu:
+ * those showing the same picture (e.g. a "???" photo made from an actor's entry that was
+ * since removed and added again). Only a suggestion — the note is tied to one (by id)
+ * when the GM picks it, never automatically.
+ * @returns {object[]}
+ */
+export function similarEntries(drawing) {
+  const flags = drawing?.flags?.[MODULE_ID];
+  if (!flags?.image || !NOTE_KIND[flags.type] || NOTE_KIND[flags.type] !== "image") return [];
+  if (linkedUuid(flags) || flags.revealSource) return [];   // it has a source: added as that
+  const current = entryOf(flags);
+  if (current && !isStandIn(current)) return [];             // already a real asset's note
+  return getEntries().filter(e => e.sourceUuid && e.kind !== "text" && !MEDIA_KINDS.has(e.kind) && e.image === flags.image);
+}
+
+/** An entry made from a note alone (no source document, no media file). */
+export function isStandIn(entry) {
+  return !!entry && !entry.sourceUuid && !entry.src;
+}
+
+/** Whether "Add to Case Files" applies: an IB note (not a bare pin) that isn't in yet. */
+export function canAddNote(drawing) {
+  const flags = drawing?.flags?.[MODULE_ID];
+  if (!isGM() || !flags?.type || entryOf(flags)) return false;
+  return !!NOTE_KIND[flags.type] || !!mediaOf(flags);
+}
+
+const fileName = src => {
+  try {
+    return decodeURIComponent(String(src ?? "").split("/").pop() ?? "").replace(/[?#].*$/, "").replace(/\.[^.]+$/, "");
+  } catch {
+    return "";
+  }
+};
+
+/**
+ * An image file's name as a label, only when it reads like words ("Nota manuscrita a
+ * las 3 a. m"): ids, hashes and timestamps ("Hy3qOvBABlsE7e8X-1795992706412",
+ * "thumb--dooRVyVRGPdigp955BVOg") give null, so the caller uses a plain name instead.
+ */
+function readableFileName(src) {
+  if (String(src ?? "").startsWith(`modules/${MODULE_ID}/`)) return null;   // our placeholder/theme art
+  const name = fileName(src).replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!name || /\d{5,}/.test(name)) return null;
+  // every word must look like a word: no 20+ character runs, no mixed-case/digit soup
+  const words = name.split(" ");
+  const wordLike = w => w.length < 20 && !/[a-z][A-Z]|[A-Za-z]\d|\d[A-Za-z]/.test(w);
+  if (!words.every(wordLike) || !/[A-Za-zÀ-ɏ]{3}/.test(name)) return null;
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/** A new entry standing for the note itself (no source document). */
+function entryFromNote(drawing) {
+  const flags = drawing.flags[MODULE_ID];
+  const kind = NOTE_KIND[flags.type];
+  const entry = {
+    id: stableEntryId(`note:${drawing.uuid}`), kind, sourceUuid: null, comment: "",
+    revealed: !drawing.hidden, addedAt: Date.now(), by: game.user.id,
+  };
+  if (kind === "image") {
+    // The caption as written ("???" stays "???"), else a file name that reads like words.
+    const caption = (flags.text ?? "").trim();
+    entry.image = flags.image || null;
+    entry.label = caption || readableFileName(flags.image) || NOTE_NAME[flags.type];
+    return entry;
+  }
+  // Text: the first paragraph is the name, the rest the body (composeEntryText puts them back).
+  const raw = flags.type === "document" ? stripHtml(flags.text ?? "") : String(flags.text ?? "");
+  const [first, ...rest] = raw.trim().split(/\n\s*\n/);
+  const title = flags.type === "document" ? (flags.title ?? "").trim() : "";
+  entry.label = title || first?.trim() || NOTE_NAME[flags.type];
+  entry.text = title ? raw.trim() : rest.join("\n\n");
+  return entry;
+}
+
+/**
+ * Put notes already on the board into Case Files, in one click. A note linked to an
+ * Actor, Item, Scene, image/text page or sound adds that document (so every note linked
+ * to it follows); a media note adds its file; any other note becomes an entry of its own,
+ * joined through `flags.revealId`. New entries start revealed when their notes are visible.
+ * @param {DrawingDocument[]} drawings
+ * @returns {Promise<number>} How many entries were added
+ */
+export async function addNotes(drawings) {
+  if (!isGM()) return 0;
+  const before = getEntries().length;
+  const docs = new Set();
+  const media = [];
+  const own = [];
+  for (const drawing of new Set(drawings)) {
+    if (!canAddNote(drawing)) continue;
+    const flags = drawing.flags[MODULE_ID];
+    if (mediaOf(flags)) { media.push(drawing); continue; }
+    const uuid = linkedUuid(flags);
+    const linked = uuid ? await fromUuid(uuid).catch(() => null) : null;
+    if (kindOf(linked)) docs.add(linked);
+    else own.push(drawing);
+  }
+  if (docs.size) await addDocuments([...docs], null, { quiet: true });
+  if (media.length) await registerMediaNotes(media);
+  if (own.length) {
+    const made = own.map(d => [d, entryFromNote(d)]);
+    await mutate(data => {
+      let sort = nextSort(inGroup(data, null));
+      for (const [, e] of made) {
+        e.groupId = null;
+        e.sort = sort;
+        sort += 10;
+        data.entries[e.id] = e;
+      }
+    });
+    await tagNotes(made);
+  }
+  return getEntries().length - before;
+}
+
+/**
+ * Tie notes to entries: `flags.revealId` (the entry) and `flags.revealSource` (its source
+ * document, so the note finds its way back if the entry is removed and added again).
+ * One update per scene. @param {[DrawingDocument, object][]} pairs - note, entry
+ */
+async function tagNotes(pairs) {
+  const perScene = new Map();
+  for (const [drawing, entry] of pairs) {
+    const scene = drawing.parent;
+    if (!scene) continue;
+    if (!perScene.has(scene)) perScene.set(scene, []);
+    perScene.get(scene).push({
+      _id: drawing.id,
+      [`flags.${MODULE_ID}.revealId`]: entry.id,
+      [`flags.${MODULE_ID}.revealSource`]: entry.sourceUuid ?? null,
+    });
+  }
+  for (const [scene, updates] of perScene) {
+    await scene.updateEmbeddedDocuments("Drawing", updates, { ibCaseLabel: true });
+  }
+}
+
+/**
+ * Make note ties permanent (active GM): a note whose entry is gone but that found a new
+ * one through its source document is re-pointed to it, and a note made from an entry gets
+ * the entry's source UUID stored (notes made before `revealSource` existed). Ids only.
+ * Runs on `ready`, after adding entries and after an import.
+ */
+async function repairNotes() {
+  if (!isActiveGM()) return;
+  const idx = noteIndex(getEntries());
+  const pairs = [];
+  for (const scene of game.scenes) {
+    for (const drawing of scene.drawings) {
+      const flags = drawing.flags?.[MODULE_ID];
+      if (!flags?.type || !flags.revealId) continue;
+      const dangling = !idx.live[flags.revealId];   // its entry is gone; it matched another way
+      const id = matchNote(flags, idx);
+      const entry = id && idx.live[id];
+      if (!entry) continue;
+      if (dangling || (entry.sourceUuid && flags.revealSource !== entry.sourceUuid)) {
+        pairs.push([drawing, entry]);
+      }
+    }
+  }
+  if (pairs.length) await tagNotes(pairs);
+}
+
+/**
+ * Join notes to an existing entry, whatever they are linked to (a compendium copy of the
+ * actor, an item on an actor's sheet, nothing at all): they then reveal, hide and take
+ * its name like the entry's own notes. Used by dropping a Case Files row onto a note.
+ * @param {string} entryId
+ * @param {DrawingDocument[]} drawings
+ * @returns {Promise<boolean>}
+ */
+export async function attachNotes(entryId, drawings) {
+  if (!isGM()) return false;
+  const notes = drawings.filter(d => d?.flags?.[MODULE_ID]?.type && d.flags[MODULE_ID].type !== "pin");
+  let entry = getEntry(entryId);
+  if (!entry || !notes.length) return false;
+  // Entries made from these notes alone (no source document, no file) mean nothing once
+  // their notes leave: they were stand-ins, e.g. a "???" photo added before it was joined.
+  const standIns = new Map();
+  for (const d of notes) {
+    const prior = entryOfNote(d);
+    if (prior && prior.id !== entryId && isStandIn(prior)) standIns.set(prior.id, prior);
+  }
+  await tagNotes(notes.map(d => [d, entry]));
+  for (const prior of standIns.values()) {
+    if (!(collectNotes([prior]).get(prior.id) ?? []).length) await removeEntry(prior.id);
+  }
+  entry = getEntry(entryId) ?? entry;
+  if (entry.kind === "actor") await syncNoteNames(entry);
+  else await pushLabel(entry);
+  await syncNoteVisibility([entry]);
+  return true;
 }
 
 /* -------------------------------------------- */
@@ -1049,6 +1336,13 @@ export async function openEntrySource(entry) {
     }
     if (src) previewSound = await foundry.audio.AudioHelper.play({ src, volume: 0.8 }, false);
     return;
+  }
+  // Made from a note (no source document): its picture, or its note on the board.
+  if (!doc) {
+    if (entry.kind === "image" && entry.image) {
+      return new foundry.applications.apps.ImagePopout({ src: entry.image, window: { title: entry.label } }).render(true);
+    }
+    return panToEntry(entry);
   }
   openDocument(doc);
 }

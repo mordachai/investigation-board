@@ -1,6 +1,6 @@
 import { MODULE_ID } from "../config.js";
 import { getEntries, getGroups, clueKey, resolveClue } from "./case-files.js";
-import { revelationScenes, isRevelationScene, sortedRegions, regionImage } from "./revelation.js";
+import { revelationScenes, isRevelationScene, isMapRegion, sortedRegions, regionImage } from "./revelation.js";
 
 /**
  * Case Files macros: one script macro per journal-control button, made on request (Case Files
@@ -91,7 +91,7 @@ function isStale({ type, key, part }) {
   if (part === "show") return true;
   if (CLUE_TYPES.has(type)) return !resolveClue(key);
   const doc = docAt(key);
-  if (type === "reveal") return doc?.documentName !== "Region" || !isRevelationScene(doc.parent);
+  if (type === "reveal") return doc?.documentName !== "Region" || !isRevelationScene(doc.parent) || !isMapRegion(doc);
   return doc?.documentName !== "Scene" || !isRevelationScene(doc);
 }
 

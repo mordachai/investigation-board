@@ -11,7 +11,7 @@ import {
   REVEAL_LEVELS, VEIL_PRESETS, revelationScenes, isRevelationScene, addMapScene, removeMapScene, veilOf, updateVeil,
   alternateOf, setAlternate, sceneAlternates, attachAlternate, detachAlternate, everyoneOf, setEveryone,
   transitionTypes, defaultTransition,
-  sortedRegions, revealOf, regionSight, regionImage, setReveal, cycleReveal, resetMaps, panToRegion,
+  sortedRegions, isMapRegion, setMapRegions, revealOf, regionSight, regionImage, setReveal, cycleReveal, resetMaps, panToRegion,
   setRegionSight, setRegionImage, getSights, getSight, createSight, updateSight, removeSight,
   userHasSight, holdsSightItem, getGMView, setGMView, isVeiledAt,
 } from "./utils/revelation.js";
@@ -228,7 +228,7 @@ const userOf = target => target?.documentName === "User" ? target
 
 const regionData = r => ({
   id: r.id, uuid: r.uuid, name: r.name, scene: r.parent.id,
-  reveal: revealOf(r), alternate: regionSight(r), image: regionImage(r),
+  reveal: revealOf(r), alternate: regionSight(r), image: regionImage(r), onMap: isMapRegion(r),
 });
 
 /** An image path, or a Scene whose map is used. */
@@ -340,8 +340,21 @@ const maps = {
     alternates: alternates.onScene(s), everyone: everyoneOf(s),
   })),
 
-  /** @returns {object[]} A scene's regions (default: the viewed scene). */
+  /** @returns {object[]} A scene's map regions (default: the viewed scene). Other regions are left out. */
   regions: scene => sortedRegions(sceneOf(scene)).map(regionData),
+
+  /**
+   * Make regions map regions (listed in the Maps tab, revealable). Only map regions take part
+   * in the veil: the GM's other regions (traps, teleports…) stay under it. GM only.
+   * @param {*} regions - Regions, UUIDs or names (on `options.scene`, default the viewed scene)
+   */
+  addRegions: (regions, { scene } = {}) => setMapRegions(regionsOf(regions, scene), true),
+
+  /** Take regions off the map (their reveal state is kept for a re-add). GM only. */
+  removeRegions: (regions, { scene } = {}) => setMapRegions(regionsOf(regions, scene), false),
+
+  /** Whether a region (Region, UUID or name on `scene`) is a map region. */
+  isMapRegion: (region, scene) => { const r = regionsOf(region, scene)[0]; return r ? isMapRegion(r) : false; },
 
   /** Whether a scene (default: viewed) is in Maps. */
   isMap: scene => isRevelationScene(sceneOf(scene)),
@@ -366,7 +379,7 @@ const maps = {
   status: (region, scene) => { const r = regionsOf(region, scene)[0]; return r ? revealOf(r) : null; },
 
   /**
-   * Reveal regions. GM only.
+   * Reveal map regions (others are skipped). GM only.
    * @param {*} regions - Regions, UUIDs or names (on `options.scene`, default the viewed scene)
    * @param {"all"|"seers"|"hidden"} [level="all"] - "seers": only the seers of the region's alternate map
    * @param {{scene?: *}} [options]
@@ -382,7 +395,7 @@ const maps = {
   /** Step a region to its next level, like its toggle. GM only. */
   cycle: (region, { scene } = {}) => { const r = regionsOf(region, scene)[0]; if (r) return cycleReveal(r); },
 
-  /** Veil every region of the given scenes, or of every Maps scene when called with nothing. GM only. */
+  /** Veil every map region of the given scenes, or of every Maps scene when called with nothing. GM only. */
   reset: scenes => resetMaps(scenes === undefined ? revelationScenes() : many(scenes).map(sceneOf).filter(Boolean)),
 
   /** Set (or clear with null) a region's illustration (everyone who sees the region sees it). GM only. */

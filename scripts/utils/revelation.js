@@ -7,7 +7,10 @@ import { MODULE_ID } from "../config.js";
  *   .revelation = {enabled, sort, veil}`. Players then see a veil over everything except
  *   the regions revealed to them (drawn client-side, see canvas/revelation-layer.js).
  *   The veil can be switched off (`veil.off`) for a scene that only needs alternate maps.
- * - Regions are ordinary Foundry Regions the GM draws. Their state lives in their flags:
+ * - Regions are ordinary Foundry Regions the GM draws, but only those tagged `mapRegion`
+ *   belong to the map (GMs use regions for traps, teleports, sounds…): drawn after the Maps
+ *   tab's "Add region" button, or ticked in its region list. Untagged regions are always
+ *   under the veil and never listed. A map region's state lives in its flags:
  *   `reveal` ("hidden" | "seers" | "all"), `sight` (a sight id or null: its seers may see
  *   the region before everyone), `image` (an illustration drawn over the region, or null).
  * - Alternate maps (world setting `sights`, so "sight" in code) are named vision layers. A
@@ -151,6 +154,24 @@ export function updateVeil(scene, patch) {
 /*  Regions                                     */
 /* -------------------------------------------- */
 
+/** Whether a region belongs to its scene's map (tagged), as opposed to the GM's other regions. */
+export const isMapRegion = region => !!flagsOf(region).mapRegion;
+
+/** A scene's map regions (tagged ones only). */
+export const mapRegions = scene => scene?.regions.filter(isMapRegion) ?? [];
+
+/** Add regions to their map (`on`) or take them out (their reveal state stays for a re-add). */
+export async function setMapRegions(regions, on) {
+  if (!isGM()) return;
+  const perScene = new Map();
+  for (const r of [].concat(regions).filter(Boolean)) {
+    if (isMapRegion(r) === !!on) continue;
+    if (!perScene.has(r.parent)) perScene.set(r.parent, []);
+    perScene.get(r.parent).push({ _id: r.id, [`flags.${MODULE_ID}.mapRegion`]: !!on });
+  }
+  for (const [scene, updates] of perScene) await scene.updateEmbeddedDocuments("Region", updates);
+}
+
 export const regionImage = region => flagsOf(region).image || null;
 
 /** The region's sight id (its seers may see it before everyone), if that sight still exists. */
@@ -159,8 +180,12 @@ export function regionSight(region) {
   return id && getSight(id) ? id : null;
 }
 
-/** "hidden" | "seers" | "all". "Seers" without a (living) sight counts as hidden. */
+/**
+ * "hidden" | "seers" | "all". "Seers" without a (living) sight counts as hidden, and so does
+ * every region that isn't a map region.
+ */
 export function revealOf(region) {
+  if (!isMapRegion(region)) return "hidden";
   const r = flagsOf(region).reveal;
   if (r === "all") return "all";
   if (r === "seers" && regionSight(region)) return "seers";
@@ -193,16 +218,22 @@ export async function panToRegion(region) {
   return true;
 }
 
-export function sortedRegions(scene) {
-  return [...(scene?.regions ?? [])].sort((a, b) =>
-    a.name.localeCompare(b.name, game.i18n.lang, { sensitivity: "base", numeric: true }));
-}
+const byName = (a, b) => a.name.localeCompare(b.name, game.i18n.lang, { sensitivity: "base", numeric: true });
 
-/** Set the reveal level of regions (any scenes). "seers" on a region without a sight means everyone. */
+/** A scene's map regions, by name. */
+export const sortedRegions = scene => mapRegions(scene).sort(byName);
+
+/** Every region of a scene, map or not, by name (the Maps tab's region list). */
+export const allSortedRegions = scene => [...(scene?.regions ?? [])].sort(byName);
+
+/**
+ * Set the reveal level of map regions (any scenes). "seers" on a region without a sight means
+ * everyone. Regions that aren't map regions are skipped.
+ */
 export async function setReveal(regions, level) {
   if (!isGM() || !REVEAL_LEVELS.includes(level)) return;
   const perScene = new Map();
-  for (const r of [].concat(regions).filter(Boolean)) {
+  for (const r of [].concat(regions).filter(isMapRegion)) {
     const l = level === "seers" && !regionSight(r) ? "all" : level;
     if (revealOf(r) === l) continue;
     if (!perScene.has(r.parent)) perScene.set(r.parent, []);
@@ -213,9 +244,16 @@ export async function setReveal(regions, level) {
 
 export const cycleReveal = region => setReveal(region, nextReveal(region));
 
-/** Every region of the given scenes (default: all Maps scenes) back to veiled. */
+/** Every map region of the given scenes (default: all Maps scenes) back to veiled. */
 export function resetMaps(scenes = revelationScenes()) {
-  return setReveal([].concat(scenes).flatMap(s => s.regions.contents), "hidden");
+  return setReveal([].concat(scenes).flatMap(mapRegions), "hidden");
+}
+
+/** Reveal every map region of a scene to everyone, or veil them all once they all are. */
+export function toggleRevealAll(scene) {
+  const regions = mapRegions(scene);
+  if (!regions.length) return;
+  return setReveal(regions, regions.every(r => revealOf(r) === "all") ? "hidden" : "all");
 }
 
 export function setRegionSight(region, sightId) {
@@ -377,7 +415,7 @@ export function isRevealedToViewer(region) {
 
 /** Whether this client sees the region's illustration: whoever sees the region, and the GM. */
 export function showsArt(region) {
-  if (!regionImage(region)) return false;
+  if (!isMapRegion(region) || !regionImage(region)) return false;
   return isRevealedToViewer(region) || (isGM() && !gmView.asPlayer);
 }
 
@@ -413,7 +451,7 @@ export function invalidateViewer() {
 
 function revealedRegions(scene) {
   if (revealedCache?.sceneId !== scene.id) {
-    revealedCache = { sceneId: scene.id, regions: scene.regions.filter(isRevealedToViewer) };
+    revealedCache = { sceneId: scene.id, regions: mapRegions(scene).filter(isRevealedToViewer) };
   }
   return revealedCache.regions;
 }

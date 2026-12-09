@@ -119,8 +119,8 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
   #tab = CaseFiles.#lastTab;
   get tab() { return this.#tab; }
 
-  /** Maps tab UI state, local to this window: collapsed scenes, open veil panels. */
-  _mapsState = { collapsed: new Set(), veilOpen: new Set(), altPicker: null };
+  /** Maps tab UI state, local to this window: collapsed scenes, open veil panels and region lists. */
+  _mapsState = { collapsed: new Set(), veilOpen: new Set(), listOpen: new Set(), altPicker: null };
 
   /** Focus a field (by data-focus-key) after the next render, and render. */
   _focusAfterRender(focus) {

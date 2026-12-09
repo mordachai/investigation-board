@@ -2,7 +2,8 @@ import { MODULE_ID } from "../config.js";
 import { drawRevelation } from "../canvas/revelation-layer.js";
 import {
   VEIL_PRESETS, revelationScenes, addMapScene, removeMapScene, veilOf, updateVeil,
-  sortedRegions, revealOf, nextReveal, regionSight, regionImage, setReveal, cycleReveal, resetMaps,
+  sortedRegions, allSortedRegions, isMapRegion, setMapRegions, toggleRevealAll,
+  revealOf, nextReveal, regionSight, regionImage, cycleReveal, resetMaps,
   setRegionSight, setRegionImage, panToRegion, isRevelationScene, alternateOf, setAlternate,
   sceneAlternates, attachAlternate, detachAlternate, everyoneOf, setEveryone,
   transitionTypes, defaultTransition, getSights, createSight, updateSight, toggleSeer, removeSight, holdsSightItem, anySightItem,
@@ -41,9 +42,10 @@ const altSectionCollapsed = () => game.settings.get(MODULE_ID, "mapsAltCollapsed
 /* -------------------------------------------- */
 
 /**
- * @param {{collapsed: Set<string>, veilOpen: Set<string>, altPicker: string|null}} state - window-local UI state
+ * @param {{collapsed: Set<string>, veilOpen: Set<string>, listOpen: Set<string>, altPicker: string|null}} state
+ *   window-local UI state
  */
-export function prepareMapsContext({ collapsed, veilOpen, altPicker }) {
+export function prepareMapsContext({ collapsed, veilOpen, listOpen, altPicker }) {
   const sights = getSights();
   const sightName = new Map(sights.map(s => [s.id, s.name]));
   const players = game.users.filter(u => !u.isGM);
@@ -89,6 +91,11 @@ export function prepareMapsContext({ collapsed, veilOpen, altPicker }) {
       };
     });
     const revealedCount = regions.filter(r => r.level !== "hidden").length;
+    const listing = listOpen.has(scene.id);
+    // The region list: every region of the scene as a tag, "on" when it belongs to the map.
+    const allRegions = listing ? allSortedRegions(scene).map(r => ({
+      id: r.id, sceneId: scene.id, name: r.name, color: r.color?.css ?? "#888888", on: isMapRegion(r),
+    })) : [];
     const v = veilOf(scene);
     return {
       id: scene.id,
@@ -97,6 +104,10 @@ export function prepareMapsContext({ collapsed, veilOpen, altPicker }) {
       regions,
       count: regions.length,
       revealedCount,
+      totalRegions: scene.regions.size,
+      listing,
+      allRegions,
+      allOn: allRegions.length > 0 && allRegions.every(r => r.on),
       alternates: attached.map(({ sight, src }) => ({
         id: sight.id, name: sight.name, src, video: isVideo(src), icon: ALT_ICON, everyone: everyone === sight.id,
       })),
@@ -137,6 +148,25 @@ const regionOf = target => {
   const row = target?.closest?.("[data-region-id]");
   return row ? game.scenes.get(row.dataset.sceneId)?.regions.get(row.dataset.regionId) ?? null : null;
 };
+
+/**
+ * Regions drawn on this scene (id) while the Regions tools stay active after the Maps tab's
+ * "Add region" button join the map. Client-side; dropped when the Regions layer is left.
+ */
+let drawingFor = null;
+
+/** Select a region on the canvas: its scene viewed, the Regions tools active, panned to it. */
+async function selectOnMap(region) {
+  const scene = region?.parent;
+  if (!scene) return;
+  if (scene !== canvas.scene) await scene.view();
+  ui.controls?.activate({ control: "regions", tool: "select" });
+  const placeable = region.object;
+  if (!placeable) return;
+  placeable.control({ releaseOthers: true });
+  const b = region.bounds;
+  if (b?.width) canvas.animatePan({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+}
 const sightIdOf = target => target?.closest?.("[data-sight-id]")?.dataset.sightId;
 
 /** Show a just-made alternate map with its name ready to type (opens the section if folded). */
@@ -201,6 +231,25 @@ export const MAPS_ACTIONS = {
   },
   veilPreset: (event, target) => updateVeil(sceneOf(target), VEIL_PRESETS[target.dataset.preset] ?? {}),
 
+  /** The scene's region list: every region, ticked when it belongs to the map. */
+  toggleRegionList(event, target) {
+    const id = sceneOf(target)?.id;
+    if (!id) return;
+    const open = this._mapsState.listOpen;
+    open.has(id) ? open.delete(id) : open.add(id);
+    this.render();
+  },
+  selectRegion: (event, target) => selectOnMap(regionOf(target)),
+  toggleMapRegion(event, target) {
+    const r = regionOf(target);
+    if (r) return setMapRegions(r, !isMapRegion(r));
+  },
+  /** Every region of the scene on the map, or none once they all are. */
+  toggleAllMapRegions(event, target) {
+    const regions = sceneOf(target)?.regions.contents ?? [];
+    return setMapRegions(regions, !regions.every(isMapRegion));
+  },
+
   /** The scene's "+": choose an alternate map to use here (or make the first one straight away). */
   async openAltPicker(event, target) {
     const scene = sceneOf(target);
@@ -247,20 +296,24 @@ export const MAPS_ACTIONS = {
     }).render({ force: true });
   },
 
-  /** Reveal every region of the scene to everyone, or veil them all once they all are. */
-  toggleSceneReveal(event, target) {
-    const scene = sceneOf(target);
-    if (!scene?.regions.size) return;
-    const all = scene.regions.every(r => revealOf(r) === "all");
-    return setReveal(scene.regions.contents, all ? "hidden" : "all");
-  },
+  /** Reveal every map region of the scene to everyone, or veil them all once they all are. */
+  toggleSceneReveal: (event, target) => toggleRevealAll(sceneOf(target)),
 
   viewScene: (event, target) => sceneOf(target)?.view(),
-  async drawRegions(event, target) {
+  /**
+   * Start a new map region: Regions tools with the rectangle picked and nothing selected (core
+   * adds a drawn shape to the selected region, and selects each region it creates, so every
+   * click starts a separate region). Regions drawn until the Regions tools are left join the map.
+   */
+  async addRegion(event, target) {
     const scene = sceneOf(target);
     if (!scene) return;
     if (scene !== canvas.scene) await scene.view();
-    ui.controls?.activate({ control: "regions" });
+    if (canvas.scene?.id !== scene.id) return;
+    ui.controls?.activate({ control: "regions", tool: "rectangle" });
+    if (canvas.regions.templateMode) canvas.regions.templateMode = false;
+    canvas.regions.releaseAll();
+    drawingFor = scene.id;
   },
 
   cycleReveal: (event, target) => { const r = regionOf(target); if (r) return cycleReveal(r); },
@@ -418,6 +471,17 @@ export async function onMapsDrop(event, data) {
 /* -------------------------------------------- */
 
 export function registerMapsHooks() {
+  // Regions drawn after the "Add region" button join the map. Not template-mode regions
+  // (measured templates), which are also Regions in v14.
+  Hooks.on("preCreateRegion", (region, data, options, userId) => {
+    if (userId !== game.user.id || !game.user.isGM || !drawingFor) return;
+    if (region.parent?.id !== drawingFor || !canvas.regions?.active || canvas.regions.templateMode) return;
+    if (foundry.utils.hasProperty(data, `flags.${MODULE_ID}.mapRegion`)) return;
+    region.updateSource({ [`flags.${MODULE_ID}.mapRegion`]: true });
+  });
+  Hooks.on("deactivateRegionLayer", () => { drawingFor = null; });
+  Hooks.on("canvasTearDown", () => { drawingFor = null; });
+
   const app = () => foundry.applications.instances.get("ib-case-files");
   const rerender = foundry.utils.debounce(() => {
     const a = app();

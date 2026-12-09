@@ -3313,7 +3313,32 @@ input.ib-case-group-name {
 .ib-map-alt-picker .ib-chip.is-new { border-style: dashed; }
 .ib-map-scene.collapsed .ib-map-alts,
 .ib-map-scene.collapsed .ib-map-alt-picker,
-.ib-map-scene.collapsed .ib-map-veil { display: none; }
+.ib-map-scene.collapsed .ib-map-veil,
+.ib-map-scene.collapsed .ib-map-region-list { display: none; }
+
+/* Region list: every region of the scene as a tag; the dot (region colour) puts it on the map */
+.ib-map-region-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.ib-map-region-list .ib-chip.is-all { border-style: dashed; }
+.ib-region-tag { padding-left: 4px; max-width: 100%; }
+.ib-region-tag.is-on { box-shadow: none; }
+.ib-region-dot {
+  flex: 0 0 10px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--ib-chip-color, #888);
+}
+.ib-region-tag.is-on .ib-region-dot { background: var(--ib-chip-color, #888); }
+.ib-region-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ib-region-name:hover { text-decoration: underline; }
 
 /* Alternate maps: shown to everyone, transitions */
 .ib-map-transition {

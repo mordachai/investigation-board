@@ -33,7 +33,8 @@ Notes no longer live in the Drawing Tools. They have their own **Investigation B
 Case Files now has a **Maps** tab. Instead of making the players explore with token vision, you uncover the map one area at a time.
 
 - **Drop a Scene** on the Maps tab. It gets covered by a **Veil**: *Faint* (blurred, faded map), *Black*, or *None*. Tweak the look with the sliders.
-- **Draw Regions** with Foundry's own region tool (the *Draw regions* button takes you there). Each region gets a row in the Maps tab: **click its toggle to reveal it** to the players. *Reveal all / Veil all* works for the whole scene.
+- **Add regions** with the *Add region* button: it opens Foundry's region tools with the rectangle picked, so you just drag one out (switch to another shape if you like). Click it again for each new region. Regions drawn that way join the map and get a row in the Maps tab: **click its toggle to reveal it** to the players. *Reveal all / Veil all* works for the whole scene.
+- **Your other regions stay out**: traps, teleports or sounds are never listed or revealed. To use regions the scene already has, open **List regions**: every region shows as a tag; click a tag's coloured dot to put it on the map (or *All*), click its name to select that region on the canvas.
 - **Illustrations**: click or drop an image on a region's thumbnail. Whoever sees the region sees the picture painted over that area (videos loop too).
 - **Alternate Maps**: a second version of a map that only some players see, the **Seers**. A haunted manor seen through a medium's eyes, a hacker's overlay of the building, the dream version of the town.
   - Make one with **+**, give it an image on each scene that uses it.
@@ -89,6 +90,7 @@ Run your mystery from a journal. Write your case notes as usual and drop your cl
 - **Image button = Show to Players**: shows the clue's image to everyone, like Foundry's "Show Players". A hidden clue is revealed at the same time.
 - **Image pages**: drop clues on a map or a photo to place them as small markers. Drag a marker by its name to move it.
 - Players who can see the page see the clues but can't use them. Players who can't see it only see a black bar where each clue is.
+- **Notes made before their clue was in Case Files**: drag the Case Files entry onto the note to join them, or right-click the note → **Add to Case Files**. If an entry shows the same picture, the menu offers it first, so the same asset isn't added twice. The note then reveals and hides with its clue.
 
 ## Move & Resize Pins
 

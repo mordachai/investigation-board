@@ -74,7 +74,8 @@
                 <a class="ib-case-tool ib-case-hover" data-action="resetScene" data-ib-tip="Veil all"><i class="fa-solid fa-arrow-rotate-left"></i></a>
                 {{/if}}
                 <a class="ib-case-tool {{#if this.veilOpen}}active{{/if}}" data-action="toggleVeilPanel" data-ib-tip="{{#if this.veilOff}}Veil look (off){{else}}Veil look{{/if}}"><i class="fa-solid fa-sliders"></i></a>
-                <a class="ib-case-tool" data-action="drawRegions" data-ib-tip="Draw regions"><i class="fa-solid fa-draw-polygon"></i></a>
+                <a class="ib-case-tool" data-action="addRegion" data-ib-tip="Add region" aria-label="Add region"><i class="fa-regular fa-game-board"></i></a>
+                <a class="ib-case-tool {{#if this.listing}}active{{/if}}" data-action="toggleRegionList" data-ib-tip="List regions" aria-label="List regions"><i class="fa-solid fa-list-check"></i></a>
                 <a class="ib-case-tool ib-case-hover" data-action="makeSceneMacros" data-ib-tip="Scene macros"><i class="fa-solid fa-code"></i></a>
                 <a class="ib-case-tool {{#if this.current}}active{{/if}}" data-action="viewScene" data-ib-tip="{{#if this.current}}Viewing{{else}}View (only you){{/if}}"><i class="fa-solid fa-map"></i></a>
                 <a class="ib-case-tool ib-case-hover" data-action="removeScene" data-ib-tip="Remove from Maps"><i class="fa-solid fa-xmark"></i></a>
@@ -118,6 +119,22 @@
             </div>
             {{/if}}
 
+            {{#if this.listing}}
+            <div class="ib-map-region-list">
+                {{#if this.allRegions.length}}
+                <a class="ib-chip is-all" data-action="toggleAllMapRegions">{{#if this.allOn}}None{{else}}All{{/if}}</a>
+                {{#each this.allRegions}}
+                <span class="ib-chip ib-region-tag {{#if this.on}}is-on{{/if}}" data-region-id="{{this.id}}" data-scene-id="{{this.sceneId}}" style="--ib-chip-color: {{this.color}}">
+                    <a class="ib-region-dot" data-action="toggleMapRegion" data-ib-tip="{{#if this.on}}On the map{{else}}Add to the map{{/if}}" aria-label="{{#if this.on}}On the map{{else}}Add to the map{{/if}}" aria-pressed="{{#if this.on}}true{{else}}false{{/if}}"></a>
+                    <a class="ib-region-name" data-action="selectRegion" data-ib-tip="Select on map">{{this.name}}</a>
+                </span>
+                {{/each}}
+                {{else}}
+                <span class="ib-map-hint">No regions on this scene</span>
+                {{/if}}
+            </div>
+            {{/if}}
+
             <ol class="ib-case-entries">
                 {{#each this.regions}}
                 <li class="ib-case-entry ib-map-region {{#if (eq this.level 'all')}}is-revealed{{/if}} {{#if (eq this.level 'seers')}}is-partial{{/if}}" data-region-id="{{this.id}}" data-scene-id="{{this.sceneId}}" data-search="{{this.search}}">
@@ -142,7 +159,7 @@
                 </li>
                 {{/each}}
             </ol>
-            {{#unless this.count}}<div class="ib-case-drop-hint">No regions yet · <a data-action="drawRegions">draw some</a></div>{{/unless}}
+            {{#unless this.count}}<div class="ib-case-drop-hint">No map regions yet · <a data-action="addRegion">add one</a>{{#if this.totalRegions}}{{#unless this.listing}} · <a data-action="toggleRegionList">list regions</a>{{/unless}}{{/if}}</div>{{/unless}}
         </section>
         {{/each}}
     </div>

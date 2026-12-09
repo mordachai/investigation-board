@@ -17,7 +17,7 @@ import {
 } from "./canvas/connection-manager.js";
 import { initSocket, socket, collaborativeUpdate } from "./utils/socket-handler.js";
 import { CASE_ENTRY_DRAG } from "./apps/case-files.js";
-import { registerCaseHooks, reconcileCaseFiles, getEntry, findEntryBySource } from "./utils/case-files.js";
+import { registerCaseHooks, reconcileCaseFiles, getEntry, findEntryBySource, attachNotes } from "./utils/case-files.js";
 import { registerJournalClues } from "./utils/journal-clues.js";
 import { registerAdventureHooks } from "./utils/adventure.js";
 import { registerRevelation } from "./canvas/revelation-layer.js";
@@ -150,15 +150,37 @@ async function _replacePhotoNoteWithActor(note, actor) {
     [`flags.${MODULE_ID}.image`]: actor.img || flags.image,
     [`flags.${MODULE_ID}.text`]: name,
     [`flags.${MODULE_ID}.linkedObject`]: `@UUID[${actor.uuid}]{${name}}`,
+    // The note now stands for this actor (and its Case Files entry), not the one it came from.
+    [`flags.${MODULE_ID}.revealId`]: null,
+    [`flags.${MODULE_ID}.revealSource`]: null,
   });
+}
+
+// The note under a world point, if any.
+function _noteAt(x, y) {
+  return boardNotes().find(d => {
+    const b = d.bounds;
+    return (x >= b.x) && (x <= b.x + b.width) && (y >= b.y) && (y <= b.y + b.height);
+  }) ?? null;
 }
 
 // Hook to handle dragging objects onto notes directly
 Hooks.on("dropCanvasData", (canvas, data, event) => {
   // A row dragged out of Case Files → note at the drop point (hidden unless revealed).
   // Alt+drop: the other frame (image → photo, actor/item/scene → handout).
+  // Onto an existing note (not a pin): that note joins the entry instead.
   if (data.type === CASE_ENTRY_DRAG) {
     const entry = game.user.isGM && getEntry(data.entryId);
+    const target = entry && _noteAt(data.x, data.y);
+    if (target && target.document.flags[MODULE_ID]?.type !== "pin") {
+      attachNotes(entry.id, [target.document]).then(done => {
+        if (done) ui.notifications.info(`Investigation Board: note joined "${entry.label}" in Case Files.`);
+      }).catch(err => {
+        console.error("Investigation Board: could not join the note", err);
+        ui.notifications.warn("Investigation Board: could not join that note to the entry.");
+      });
+      return false;
+    }
     if (entry) {
       createNoteFromEntry(entry, { x: data.x, y: data.y, frame: event?.altKey ? "other" : null }).catch(err => {
         console.error("Investigation Board: drop failed", err);
@@ -189,10 +211,7 @@ Hooks.on("dropCanvasData", (canvas, data, event) => {
   console.debug("Investigation Board | drop", data.type, data.uuid);
 
   // Find if we dropped on a note
-  const result = boardNotes().find(d => {
-    const b = d.bounds;
-    return (data.x >= b.x) && (data.x <= b.x + b.width) && (data.y >= b.y) && (data.y <= b.y + b.height);
-  });
+  const result = _noteAt(data.x, data.y);
 
   if (!result) {
     // Dropped on empty canvas: create a note from the dragged document
@@ -215,9 +234,16 @@ Hooks.on("dropCanvasData", (canvas, data, event) => {
 
       const link = doc ? `@UUID[${doc.uuid}]{${doc.name}}` : `@UUID[${data.uuid}]`;
       
-      await collaborativeUpdate(result.document.id, {
-        [`flags.${MODULE_ID}.linkedObject`]: link
-      });
+      const update = { [`flags.${MODULE_ID}.linkedObject`]: link };
+      // Linked to a possible clue now: it follows that document's Case Files entry, not
+      // the one it was made from. (A link to anything else leaves its entry alone.)
+      const clueDoc = ["Actor", "Item", "Scene", "PlaylistSound"].includes(doc?.documentName)
+        || (doc?.documentName === "JournalEntryPage" && ["image", "text"].includes(doc.type));
+      if (clueDoc) {
+        update[`flags.${MODULE_ID}.revealId`] = null;
+        update[`flags.${MODULE_ID}.revealSource`] = null;
+      }
+      await collaborativeUpdate(result.document.id, update);
       ui.notifications.info(`Linked ${doc?.name || "object"} to note.`);
     })();
     return false; // Prevent default drop behavior
