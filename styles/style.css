@@ -3360,6 +3360,53 @@ input.ib-case-group-name {
   transition: opacity 0.12s;
 }
 .ib-map-region:hover .ib-map-thumb-corner.is-clear { opacity: 1; }
+/* Region rows: as many columns as fit at 180px or more each (one in a narrow window, two or
+   three when wide). The collapsed rule, more specific, still hides them. */
+.ib-map-scene .ib-case-entries {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 3px;
+}
+.ib-map-scene .ib-case-entries .ib-map-region { min-width: 0; }
+/* Compact region rows: about a third lower than clue rows (32px instead of 48px). */
+.ib-map-region { padding: 2px 4px; gap: 6px; align-items: center; }
+.ib-map-region .ib-map-thumb { flex-basis: 28px; height: 28px; font-size: 13px; }
+.ib-case-files .ib-map-region input.ib-case-label { height: 18px; font-size: 13px; }
+.ib-map-region .ib-map-sight-select { height: 16px; margin-top: 1px; font-size: 10px; }
+.ib-map-region .ib-case-discovery { flex-basis: 22px; font-size: 16px; }
+.ib-map-region .ib-case-kind { width: 13px; height: 13px; font-size: 7px; }
+.ib-map-region .ib-map-thumb-corner { width: 12px; height: 12px; font-size: 7px; top: -3px; right: -3px; }
+
+/* ---- Case Files: responsive to the window's width (container queries on .ib-case-files) ---- */
+.ib-case-files { container: ib-case / inline-size; }
+
+/* Clues toolbar (8 buttons): the filter gets its own line instead of being squeezed out. */
+@container ib-case (max-width: 440px) {
+  .ib-case-toolbar:has(.ib-case-views) { flex-wrap: wrap; row-gap: 6px; }
+  .ib-case-toolbar:has(.ib-case-views) .ib-case-filter { flex: 1 1 100%; }
+}
+
+/* Clue rows: the tools move under the name (same slots, hover ones still keep theirs), so
+   the name keeps the whole width. The row stays 40px high: name 22px + tools 18px. */
+@container ib-case (max-width: 440px) {
+  .ib-case-entry:not(.ib-map-region) {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    grid-template-areas: "thumb main disc" "thumb tools disc";
+    column-gap: 8px;
+  }
+  .ib-case-entry:not(.ib-map-region) > .ib-case-thumb { grid-area: thumb; align-self: start; }
+  .ib-case-entry:not(.ib-map-region) > .ib-case-main { grid-area: main; }
+  .ib-case-entry:not(.ib-map-region) > .ib-case-tools { grid-area: tools; justify-content: flex-end; height: 18px; gap: 8px; }
+  .ib-case-entry:not(.ib-map-region) > .ib-case-discovery { grid-area: disc; }
+}
+
+/* Maps scene header (8 tools): the scene name takes the first line, the tools the second. */
+@container ib-case (max-width: 420px) {
+  .ib-map-scene > .ib-case-group-header { flex-wrap: wrap; row-gap: 4px; }
+  .ib-map-scene > .ib-case-group-header .ib-map-scene-name { flex: 1 1 calc(100% - 26px); }
+  .ib-map-scene > .ib-case-group-header .ib-map-alt-add { margin-left: 20px; }
+}
 .ib-map-thumb-corner.is-clear:hover { background: #a02020; }
 .ib-map-sight-select {
   height: 20px;

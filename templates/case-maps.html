@@ -150,6 +150,7 @@
             <ol class="ib-case-entries">
                 {{#each this.regions}}
                 <li class="ib-case-entry ib-map-region {{#if (eq this.level 'all')}}is-revealed{{/if}} {{#if (eq this.level 'seers')}}is-partial{{/if}}" data-region-id="{{this.id}}" data-scene-id="{{this.sceneId}}" data-search="{{this.search}}">
+                    <a class="ib-case-discovery{{this.marker.cls}}" data-action="cycleReveal" data-ib-tip="{{this.marker.hint}}" aria-label="{{this.marker.hint}}"><i class="fa-solid {{this.marker.icon}}"></i></a>
                     <div class="ib-case-thumb ib-map-thumb" draggable="true" data-action="pickImage" style="--ib-region-color: {{this.color}}" data-ib-tip="Illustration · click or drop">
                         {{#if this.image}}<img src="{{this.image}}" alt="" draggable="false" loading="lazy">
                         <a class="ib-map-thumb-corner is-clear" data-action="clearImage" data-ib-tip="Remove illustration" aria-label="Remove illustration"><i class="fa-solid fa-xmark"></i></a>
@@ -169,7 +170,6 @@
                     <div class="ib-case-tools">
                         <a class="ib-case-tool ib-case-hover" data-action="panToRegion" data-ib-tip="Find on map"><i class="fa-solid fa-crosshairs"></i></a>
                     </div>
-                    <a class="ib-case-discovery{{this.marker.cls}}" data-action="cycleReveal" data-ib-tip="{{this.marker.hint}}" aria-label="{{this.marker.hint}}"><i class="fa-solid {{this.marker.icon}}"></i></a>
                 </li>
                 {{/each}}
             </ol>

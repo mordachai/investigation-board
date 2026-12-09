@@ -31,6 +31,8 @@ import {
 const MASK_MAX = 2048;          // longest side of the reveal mask texture
 const GM_VEIL_ALPHA = 0.45;
 const REGION_TINT_ALPHA = 0.6;  // region colour over the GM's veil stripes
+const OUTLINE_PX = 2;           // GM region outline width, screen px
+const OUTLINE_ALPHA = 0.9;
 const MAX_BLUR = 48;            // screen px
 
 let veil = null;                // {root, maskRT, map, blur, cfg}
@@ -72,6 +74,7 @@ const redrawSoon = foundry.utils.debounce(drawRevelation, 60);
 function clearVeil() {
   if (!veil) return;
   if (!veil.root.destroyed) veil.root.destroy({ children: true });
+  if (veil.outline && !veil.outline.destroyed) veil.outline.destroy();
   veil.maskRT.destroy(true);
   veil = null;
 }
@@ -168,7 +171,13 @@ function buildVeil(scene) {
 
   root.alpha = hatched ? Math.clamp(Number(cfg.gmHatchOpacity) || 0, 0, 1) : gm ? GM_VEIL_ALPHA : 1;
   canvas.interface.addChild(root);
-  veil = { root, maskRT, map, blur, hatched, cfg, scene, rect, s };
+  let outline = null;
+  if (gm) {
+    outline = canvas.interface.addChild(new PIXI.Graphics());
+    outline.eventMode = "none";
+    outline.zIndex = -999;   // just above the veil, still under the other interface layers
+  }
+  veil = { root, maskRT, map, blur, hatched, cfg, scene, rect, s, outline, outlineZoom: null };
   renderMask();
   updateBlur();
 }
@@ -309,8 +318,29 @@ function playLooped(tex) {
 
 /** Blur is in screen pixels: keep it the same on the map whatever the zoom. */
 function updateBlur() {
-  if (!veil?.blur || veil.root.destroyed) return;
-  veil.blur.blur = Math.min(MAX_BLUR, veil.cfg.blur * (canvas.stage?.scale.x ?? 1));
+  if (!veil || veil.root.destroyed) return;
+  if (veil.blur) veil.blur.blur = Math.min(MAX_BLUR, veil.cfg.blur * (canvas.stage?.scale.x ?? 1));
+  drawOutline();
+}
+
+/**
+ * The GM's region outlines (not "view as players"): every map region, veiled or revealed, in
+ * its own colour at full strength, above the veil (outside its opacity). A constant width on
+ * screen, so redrawn when the zoom changes.
+ */
+function drawOutline() {
+  const g = veil?.outline;
+  if (!g || g.destroyed) return;
+  const zoom = canvas.stage?.scale.x || 1;
+  if (veil.outlineZoom === zoom) return;
+  veil.outlineZoom = zoom;
+  const { revealed, veiled } = viewerRegions(veil.scene);
+  g.clear();
+  for (const region of [...revealed, ...veiled]) {
+    g.lineStyle({ width: OUTLINE_PX / zoom, color: Number(region.color ?? 0x888888), alpha: OUTLINE_ALPHA, join: PIXI.LINE_JOIN.ROUND });
+    for (const node of region.polygonTree) g.drawPolygon(node.polygon.points);
+  }
+  g.lineStyle(0);
 }
 
 const loadTex = async src => {
