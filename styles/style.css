@@ -3334,6 +3334,33 @@ input.ib-case-group-name {
 .ib-map-thumb img { box-shadow: 0 0 0 2px var(--ib-region-color, #888); }
 .ib-map-thumb.is-drop-target { outline: 2px dashed var(--ib-case-drop); outline-offset: 1px; }
 .ib-map-thumb .ib-case-kind { background: var(--ib-case-partial); color: #1b1b1b; }
+/* Illustration slot corner: "+" while empty (the slot takes a picture), "x" once it has one. */
+.ib-map-thumb-corner {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 15px;
+  height: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 8px;
+  background: var(--ib-region-color, #888);
+  color: #fff;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 0 0 1.5px var(--ib-paper, #222);
+  pointer-events: none;
+}
+.ib-map-thumb-corner.is-clear {
+  background: #333;
+  opacity: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: opacity 0.12s;
+}
+.ib-map-region:hover .ib-map-thumb-corner.is-clear { opacity: 1; }
+.ib-map-thumb-corner.is-clear:hover { background: #a02020; }
 .ib-map-sight-select {
   height: 20px;
   margin: 2px 0 0 4px;

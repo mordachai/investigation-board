@@ -30,6 +30,7 @@ import {
 
 const MASK_MAX = 2048;          // longest side of the reveal mask texture
 const GM_VEIL_ALPHA = 0.45;
+const REGION_TINT_ALPHA = 0.6;  // region colour over the GM's veil stripes
 const MAX_BLUR = 48;            // screen px
 
 let veil = null;                // {root, maskRT, map, blur, cfg}
@@ -89,10 +90,10 @@ function clearRevelation() {
 }
 
 /** Fill a Graphics with a region's shape (holes left open, islands in holes filled). */
-function drawRegionShape(g, region, color) {
+function drawRegionShape(g, region, color, alpha = 1) {
   for (const node of region.polygonTree) {
     if (node.isHole) continue;
-    g.beginFill(color, 1).drawPolygon(node.polygon.points);
+    g.beginFill(color, alpha).drawPolygon(node.polygon.points);
     for (const hole of node.children) {
       g.beginHole().drawPolygon(hole.polygon.points).endHole();
     }
@@ -147,6 +148,14 @@ function buildVeil(scene) {
     const tint = Number(foundry.utils.Color.from(cfg.tint || "#000000"));   // plain number for PIXI
     if (cfg.tintAmount > 0) overlay.beginFill(tint, Math.clamp(cfg.tintAmount, 0, 1)).drawShape(rect).endFill();
     if (cfg.darken > 0) overlay.beginFill(0x000000, Math.clamp(cfg.darken, 0, 1)).drawShape(rect).endFill();
+  }
+  // GM stripes carry each veiled region's own colour, so the GM can tell regions apart. Under
+  // the same mask as the rest, so the gaps stay clear. Redrawn with the veil on region changes.
+  if (hatched) {
+    const tints = content.addChild(new PIXI.Graphics());
+    for (const region of viewerRegions(scene).veiled) {
+      drawRegionShape(tints, region, Number(region.color ?? 0x888888), REGION_TINT_ALPHA);
+    }
   }
 
   // Mask: white = veiled, black = revealed. Rendered small and stretched (renderMask).

@@ -239,7 +239,12 @@ export const MAPS_ACTIONS = {
     const scene = sceneOf(target);
     if (!scene) return;
     const step = Number(target.dataset.step) || 0;
-    updateVeil(scene, { gmHatchSize: clampHatchSize(clampHatchSize(veilOf(scene).gmHatchSize) + step) });
+    if (!step) return;
+    // Land on a multiple of the step, so an older size (e.g. 24) moves to 30 / 20.
+    const size = clampHatchSize(veilOf(scene).gmHatchSize);
+    const grid = GM_HATCH_SIZE.step;
+    const next = step > 0 ? Math.floor(size / grid) * grid + grid : Math.ceil(size / grid) * grid - grid;
+    updateVeil(scene, { gmHatchSize: clampHatchSize(next) });
   },
 
   /** The scene's region list: every region, ticked when it belongs to the map. */

@@ -2,7 +2,7 @@
   "id": "investigation-board",
   "title": "Investigation Board",
   "description": "<p>A Foundry VTT module that lets everyone create, edit, and move sticky and photo notes on the scene as collaborative investigation tools.</p>",
-  "version": "6.0.1",
+  "version": "6.0.2",
   "socket": true,
   "persistentStorage": true,
   "authors": [

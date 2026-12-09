@@ -36,9 +36,9 @@ export const DEFAULT_VEIL = Object.freeze({
  * stripes with the map clear between them, at this opacity. Not in the presets, so picking a
  * preset keeps them.
  */
-export const GM_HATCH_DEFAULTS = Object.freeze({ gmHatch: true, gmHatchOpacity: 0.55, gmHatchSize: 24 });
+export const GM_HATCH_DEFAULTS = Object.freeze({ gmHatch: true, gmHatchOpacity: 0.7, gmHatchSize: 100 });
 /** Stripe size limits (one stripe + one gap, world px) and the step of the Maps tab buttons. */
-export const GM_HATCH_SIZE = Object.freeze({ min: 8, max: 512, step: 8 });
+export const GM_HATCH_SIZE = Object.freeze({ min: 10, max: 500, step: 10 });
 export const clampHatchSize = v => Math.clamp(Math.round(Number(v) || GM_HATCH_DEFAULTS.gmHatchSize), GM_HATCH_SIZE.min, GM_HATCH_SIZE.max);
 export const VEIL_PRESETS = Object.freeze({
   faint: DEFAULT_VEIL,
