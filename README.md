@@ -32,7 +32,7 @@
 
 **Holo Grid** (Sci-Fi theme, Circuit connections, neon stamps)
 
-<img width="900" alt="All notes on the Holo Grid scene with the Sci-Fi theme" src="https://raw.githubusercontent.com/mordachai/investigation-board/main/.github/readme/board-holo-grid.webp" />
+<img width="900" alt="All notes on the Holo Grid scene with the Sci-Fi theme" src="https://github.com/user-attachments/assets/97b64696-de5b-4009-bee1-68f753f0340e" />
 
 ## Quick Start
 
