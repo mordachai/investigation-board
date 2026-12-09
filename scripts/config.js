@@ -138,6 +138,7 @@ export const THEME_ASSETS = {
     docBackgrounds: DOC_BACKGROUNDS,
     pinFolder: DEFAULT_PIN_FOLDER,
     stampFolder: DEFAULT_STAMP_FOLDER,
+    stampTint: DEFAULT_STAMP_TINT,
     cassetteImages: CASSETTE_IMAGES.map(f => `modules/investigation-board/assets/${f}`),
     videoImages: VIDEO_IMAGES.map(f => `modules/investigation-board/assets/${f}`),
     stickyTints: STICKY_TINTS,
@@ -168,6 +169,26 @@ export const THEME_ASSETS = {
     },
     pinFolder: 'modules/investigation-board/assets/themes/scifi/pins',
     stampFolder: 'modules/investigation-board/assets/themes/scifi/stamps',
+    // Amber fill with a thin magenta outline: reads like a neon sign on every holo
+    // panel (the classic dark red disappears on them).
+    stampTint: '#ffb000',
+    stampStroke: '#ff2bd6',
+    // Stamps with their own fill/outline. Like the two above, used only while this
+    // theme's stamp folder and tint are active (a custom tint gets an automatic outline).
+    stampPalette: {
+      'evidence.webp': { fill: '#ffffff', stroke: '#39ff7a' },
+      'x-mark.webp': { fill: '#ffffff', stroke: '#ffb000' },
+    },
+    // Menu names for the words this set's art shows (files keep the classic names).
+    // Used only while stampImagesFolder is this folder; a custom set keeps its file names.
+    stampLabels: {
+      'classified.webp': 'Encrypted',
+      'deceased.webp': 'Flatlined',
+      'evidence.webp': 'Logged',
+      'missing.webp': 'Signal Lost',
+      'redacted.webp': 'Expunged',
+      'x-mark.webp': 'Target',
+    },
     cassetteImages: [
       'modules/investigation-board/assets/themes/scifi/cassette1.webp',
       'modules/investigation-board/assets/themes/scifi/cassette2.webp',
@@ -193,12 +214,14 @@ export const THEME_ASSETS = {
     // Index/document/photo-caption backgrounds are dark panels in this theme (unlike
     // classic's always-light parchment/paper), so the default ink needs to be light
     // too — a black default would be invisible. cyan/white/magenta/amber read clearly
-    // against the dark terminal/hologram/dataslate art.
+    // against the dark terminal/hologram/dataslate art. Black is for the bright holo
+    // sticky tints (cyan, green, amber…), where the light inks wash out; never the default.
     inkColors: {
       cyan: '#39e6ff',
       white: '#eafcff',
       magenta: '#ff4dee',
       amber: '#ffcc66',
+      black: '#000000',
     },
     defaultInk: '#eafcff',
     defaultFont: 'Orbitron',

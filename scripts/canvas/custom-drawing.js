@@ -67,6 +67,32 @@ function applyCachedBlurFilter(sprite, radius) {
   sprite.filters = [filter];
 }
 
+// A stamp's fill is the stamp tint; its stroke is the tint pushed toward white when
+// the tint is dark, toward black when it's bright, so one of the two always stands
+// out from the note behind it (dark red on a holo panel, neon on white paper).
+function stampColors(tint) {
+  const Color = foundry.utils.Color;
+  const fill = Color.from(tint);
+  const [r, g, b] = fill.rgb;
+  const target = (0.299 * r + 0.587 * g + 0.114 * b) < 0.5 ? 1 : 0;
+  const stroke = Color.fromRGB([r, g, b].map(c => c + (target - c) * 0.7));
+  return { fill: Number(fill), stroke: Number(stroke) };
+}
+
+// The active theme's own colours for a stamp (Sci-Fi: amber fill, magenta outline;
+// some stamps their own pair), while the theme's stamp folder and tint are in use.
+// Otherwise null, and the stamp tint gets stampColors()'s automatic outline.
+const trimSlash = p => (p || "").replace(/\/+$/, "");
+function themeStampColors(key, tint) {
+  const theme = getActiveTheme();
+  if (!theme.stampStroke) return null;
+  if (trimSlash(game.settings.get(MODULE_ID, "stampImagesFolder")) !== trimSlash(theme.stampFolder)) return null;
+  if (String(tint).toLowerCase() !== String(theme.stampTint).toLowerCase()) return null;
+  const pair = theme.stampPalette?.[key] ?? { fill: theme.stampTint, stroke: theme.stampStroke };
+  const Color = foundry.utils.Color;
+  return { fill: Number(Color.from(pair.fill)), stroke: Number(Color.from(pair.stroke)) };
+}
+
 export class CustomDrawing extends Drawing {
   constructor(...args) {
     super(...args);
@@ -982,9 +1008,15 @@ export class CustomDrawing extends Drawing {
       stampItem.appendChild(submenu);
 
       // Populate stamp options asynchronously — fast enough before hover fires
+      // The theme's own names for its stamp art (Sci-Fi: "Encrypted"...), only while its
+      // folder is in use; otherwise the prettified file name ("x-mark.webp" → "X Mark").
+      const theme = getActiveTheme();
+      const themeLabels = trimSlash(game.settings.get(MODULE_ID, "stampImagesFolder")) === trimSlash(theme.stampFolder)
+        ? (theme.stampLabels ?? {}) : {};
       getAvailableStampFiles().then(files => {
         files.forEach(filename => {
-          const label = filename.replace(/\.(webp|png)$/i, '').replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+          const label = themeLabels[filename]
+            ?? filename.replace(/\.(webp|png)$/i, '').replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
           const item = document.createElement('div');
           item.classList.add('ib-context-menu-item');
           item.innerHTML = `<i class="fas fa-stamp"></i> ${label}`;
@@ -992,9 +1024,13 @@ export class CustomDrawing extends Drawing {
           item.onclick = async (e) => {
             e.stopPropagation();
             menu.remove();
-            const rotation = (Math.random() * 40) - 20;
+            // The X crosses the whole note: centred, barely tilted. Word stamps land where
+            // the menu was opened, at a looser angle.
+            const isX = filename === "x-mark.webp";
+            const tilt = isX ? 5 : 20;
+            const rotation = (Math.random() * tilt * 2) - tilt;
             await collaborativeUpdate(this.document.id, {
-              [`flags.${MODULE_ID}.stamp`]: { key: filename, rotation, offsetX: stampOffsetX, offsetY: stampOffsetY }
+              [`flags.${MODULE_ID}.stamp`]: { key: filename, rotation, offsetX: isX ? 0 : stampOffsetX, offsetY: isX ? 0 : stampOffsetY }
             });
           };
           submenu.appendChild(item);
@@ -1167,17 +1203,33 @@ export class CustomDrawing extends Drawing {
     if (!STAMPABLE_TYPES.includes(noteData.type) || !stamp?.key) {
       if (this.stampSprite && !this.stampSprite.destroyed) {
         if (this.stampSprite.parent) this.stampSprite.parent.removeChild(this.stampSprite);
-        this.stampSprite.destroy();
+        this.stampSprite.destroy({ children: true });
         this.stampSprite = null;
       }
       return;
     }
 
+    // The stamp is a fill (the image in the stamp tint) over a stroke (the same image
+    // copied around it in a contrasting shade of the tint), so it reads on dark
+    // panels and white paper alike. The container's AlphaFilter fades the whole
+    // stamp as one, so the stroke doesn't show through the fill.
     if (!this.stampSprite || this.stampSprite.destroyed) {
-      if (this.stampSprite) this.stampSprite.destroy();
-      this.stampSprite = new PIXI.Sprite();
-      this.stampSprite.anchor.set(0.5);
+      this.stampSprite = new PIXI.Container();
+      this.stampSprite.filters = [new PIXI.AlphaFilter(0.85)];
+      const stroke = new PIXI.Container();
+      for (let i = 0; i < 8; i++) {
+        const copy = new PIXI.Sprite();
+        copy.anchor.set(0.5);
+        copy._ibAngle = (i * Math.PI) / 4;
+        stroke.addChild(copy);
+      }
+      const fill = new PIXI.Sprite();
+      fill.anchor.set(0.5);
+      this.stampSprite.addChild(stroke, fill);
+      this.stampSprite._ibStroke = stroke;
+      this.stampSprite._ibFill = fill;
     }
+    const { _ibStroke: stroke, _ibFill: fill } = this.stampSprite;
 
     const w = this.document.shape.width || 200;
     const h = this.document.shape.height || 200;
@@ -1189,7 +1241,8 @@ export class CustomDrawing extends Drawing {
       try {
         const texture = await PIXI.Assets.load(stampPath);
         if (!texture || !this.stampSprite || this.stampSprite.destroyed) return;
-        this.stampSprite.texture = texture;
+        fill.texture = texture;
+        for (const copy of stroke.children) copy.texture = texture;
         this.stampSprite._ibStampKey = stamp.key;
       } catch (err) {
         warnTextureLoadFailedOnce("stamp", stampPath, err);
@@ -1199,27 +1252,32 @@ export class CustomDrawing extends Drawing {
 
     if (!this.stampSprite || this.stampSprite.destroyed) return;
 
+    // Fit the stamp inside a box that is a share of the note's width and height, so a
+    // wide stamp spans the note instead of being limited by its shorter side.
     const STAMP_SIZES = { 'x-mark.webp': 0.70 };
-    const stampRatio = this.stampSprite.texture.width / this.stampSprite.texture.height;
-    const maxSize = Math.min(w, h) * (STAMP_SIZES[stamp.key] ?? 0.35);
-    if (maxSize / stampRatio <= maxSize) {
-      this.stampSprite.width = maxSize;
-      this.stampSprite.height = maxSize / stampRatio;
-    } else {
-      this.stampSprite.height = maxSize;
-      this.stampSprite.width = maxSize * stampRatio;
+    const share = STAMP_SIZES[stamp.key] ?? 0.55;
+    const tex = fill.texture;
+    const fit = Math.min((w * share) / tex.width, (h * share) / tex.height);
+    this.stampSprite.scale.set(fit);
+    this.stampSprite.rotation = rot;
+
+    // Stroke width in note units, turned into texture pixels (the container is scaled).
+    const strokeWidth = Math.max(1, Math.min(w, h) * 0.0035) / fit;
+    for (const copy of stroke.children) {
+      copy.position.set(Math.cos(copy._ibAngle) * strokeWidth, Math.sin(copy._ibAngle) * strokeWidth);
     }
 
-    this.stampSprite.rotation = rot;
-    this.stampSprite.alpha = 0.85;
-    try {
-      this.stampSprite.tint = game.settings.get(MODULE_ID, "stampTint") || DEFAULT_STAMP_TINT;
-    } catch(e) { this.stampSprite.tint = 0x990000; }
+    let tint;
+    try { tint = game.settings.get(MODULE_ID, "stampTint") || DEFAULT_STAMP_TINT; }
+    catch(e) { tint = DEFAULT_STAMP_TINT; }
+    const { fill: fillColor, stroke: strokeColor } = themeStampColors(stamp.key, tint) ?? stampColors(tint);
+    fill.tint = fillColor;
+    for (const copy of stroke.children) copy.tint = strokeColor;
 
     // Clamp center using the actual rotated bounding box so the stamp never
     // escapes the note edges regardless of tilt or aspect ratio.
-    const halfSprW = this.stampSprite.width / 2;
-    const halfSprH = this.stampSprite.height / 2;
+    const halfSprW = (tex.width * fit) / 2;
+    const halfSprH = (tex.height * fit) / 2;
     const aabbHalfW = halfSprW * Math.abs(Math.cos(rot)) + halfSprH * Math.abs(Math.sin(rot));
     const aabbHalfH = halfSprW * Math.abs(Math.sin(rot)) + halfSprH * Math.abs(Math.cos(rot));
     const cx = Math.max(-w / 2 + aabbHalfW, Math.min(w / 2 - aabbHalfW, stamp.offsetX ?? 0));
@@ -1246,7 +1304,7 @@ export class CustomDrawing extends Drawing {
         const sprite = this[key];
         if (!sprite) continue;
         sprite.parent?.removeChild(sprite);
-        if (!sprite.destroyed) sprite.destroy();
+        if (!sprite.destroyed) sprite.destroy({ children: true });
         this[key] = null;
       }
     }
@@ -1558,7 +1616,15 @@ export class CustomDrawing extends Drawing {
       // content across runs. Force it to complete here, synchronously from this
       // async function's perspective, so the sprite is fully correct before this
       // method returns instead of depending on the render loop settling right.
-      await this.docBodyText.updateText(false);
+      // Never wait on it unbounded: updateText() keeps one onload on its image, so a
+      // second call (the render loop's, every frame while dirty) replaces the first
+      // call's handler and that promise never resolves. Waiting forever left the note's
+      // sprite update "running" for good, and every later change (stamp, text, ink)
+      // only queued behind it until the page was reloaded.
+      await Promise.race([
+        this.docBodyText.updateText(false),
+        new Promise(resolve => setTimeout(resolve, 1500)),
+      ]);
 
       await this._loadStampTexture(noteData);
       return; // Early exit for document notes

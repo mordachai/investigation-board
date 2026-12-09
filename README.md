@@ -1,6 +1,6 @@
 # Investigation Board
 
-![Foundry v14](https://img.shields.io/badge/foundry-v14-blue?style=for-the-badge) ![Github All Releases](https://img.shields.io/github/downloads/mordachai/investigation-board/total.svg?style=for-the-badge) ![GitHub Release](https://img.shields.io/github/v/release/mordachai/investigation-board?display_name=tag&style=for-the-badge&label=Current%20version&cacheSeconds=60&v=6.0.0)
+![Foundry v14](https://img.shields.io/badge/foundry-v14-blue?style=for-the-badge) ![Github All Releases](https://img.shields.io/github/downloads/mordachai/investigation-board/total.svg?style=for-the-badge) ![GitHub Release](https://img.shields.io/github/v/release/mordachai/investigation-board?display_name=tag&style=for-the-badge&label=Current%20version&cacheSeconds=60&v=6.0.1)
 
 **Pin it. Tie it with yarn. Solve it together.** A shared clue board for Foundry VTT: everyone at the table creates, moves and connects notes on the scene, while the GM decides what the players have found. Made for City of Mist, Call of Cthulhu and every conspiracy you run.
 
@@ -10,11 +10,11 @@
 
 **Part 1: Setting up the investigation.** Reveal the map room by room with regions (no token vision or walls), track clues in Case Files and mark them found, then build the board with notes, photos and yarn.
 
-[<img width="900" alt="Part 1: Setting up an investigation" src="https://img.youtube.com/vi/ndYf-srGVl0/maxresdefault.jpg" />](https://youtu.be/ndYf-srGVl0)
+[<img width="900" alt="Part 1: Setting up an investigation" src="https://raw.githubusercontent.com/mordachai/investigation-board/main/.github/readme/video-part-1.webp" />](https://youtu.be/ndYf-srGVl0)
 
 **Part 2: Three ways to run it.** Clue and region buttons on a journal image, controls inside your journal text, and one-click macros for the hotbar or for map buttons with Macro Button.
 
-[<img width="900" alt="Part 2: Three ways to run the investigation" src="https://img.youtube.com/vi/6F_LjsjWrV8/maxresdefault.jpg" />](https://youtu.be/6F_LjsjWrV8)
+[<img width="900" alt="Part 2: Three ways to run the investigation" src="https://raw.githubusercontent.com/mordachai/investigation-board/main/.github/readme/video-part-2.webp" />](https://youtu.be/6F_LjsjWrV8)
 
 > English audio plays by default for English-language viewers. If you hear Portuguese, open ⚙ **Settings → Audio track → English**.
 
@@ -30,7 +30,7 @@
 
 <img width="900" alt="All notes on the Detective's Office scene" src="https://raw.githubusercontent.com/mordachai/investigation-board/main/.github/readme/board-office.webp" />
 
-**Holo Grid** (Sci-Fi theme, Circuit connections)
+**Holo Grid** (Sci-Fi theme, Circuit connections, neon stamps)
 
 <img width="900" alt="All notes on the Holo Grid scene with the Sci-Fi theme" src="https://raw.githubusercontent.com/mordachai/investigation-board/main/.github/readme/board-holo-grid.webp" />
 
@@ -52,7 +52,7 @@
 - **Macros**: one click turns clues and regions into hotbar macros. Pairs with [Macro Button](https://github.com/mordachai/macro-button).
 - **Video notes**: CCTV, CRT, projector or phone footage with grain, glitches and a running timestamp, played in sync for all. [Watch](https://youtu.be/Lvu1c6NTcsU)
 - **Lists**: tick items off right on the board.
-- **Sci-Fi theme**: holo notes, terminal docs, glowing circuit connections.
+- **Sci-Fi theme**: holo notes, terminal docs, glowing circuit connections and neon stamps (Encrypted, Flatlined, Logged, Signal Lost, Expunged, Target).
 - **Adventures**: export an Adventure and its Case Files, alternate maps and macros go with it.
 
 ## Settings

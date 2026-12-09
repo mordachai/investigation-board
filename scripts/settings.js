@@ -89,6 +89,7 @@ export const registerSettings = function() {
       // overrides these global defaults, same as before theming existed.
       await game.settings.set(MODULE_ID, "pinImagesFolder", theme.pinFolder);
       await game.settings.set(MODULE_ID, "stampImagesFolder", theme.stampFolder);
+      if (theme.stampTint) await game.settings.set(MODULE_ID, "stampTint", theme.stampTint);
       await game.settings.set(MODULE_ID, "connectionLineStyle", value === "scifi" ? "circuit" : "yarn");
       await game.settings.set(MODULE_ID, "defaultInkColor", theme.defaultInk);
       if (theme.defaultFont) await game.settings.set(MODULE_ID, "font", theme.defaultFont);

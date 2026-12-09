@@ -133,6 +133,8 @@ export class AppearanceDialog extends HandlebarsApplicationMixin(ApplicationV2) 
       const fontSelect = html.querySelector('[name="font"]');
       if (pinInput) pinInput.value = theme.pinFolder;
       if (stampInput) stampInput.value = theme.stampFolder;
+      const stampTintInput = html.querySelector('[name="stampTint"]');
+      if (stampTintInput && theme.stampTint) stampTintInput.value = theme.stampTint;
       if (lineStyleSelect) lineStyleSelect.value = event.target.value === "scifi" ? "circuit" : "yarn";
       if (fontSelect && theme.defaultFont) fontSelect.value = theme.defaultFont;
       rebuildColorSelect(noteColorSelect, theme.stickyTints, theme.stickyTints.white ?? Object.values(theme.stickyTints)[0]);
