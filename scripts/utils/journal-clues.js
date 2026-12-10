@@ -207,7 +207,7 @@ function updateRevealControl(el) {
     img.hidden = !pic;
   }
 
-  setLinkTip(el, gm ? "Find on map · double-click: Scenes" : "Find on map");
+  setLinkTip(el, gm ? "Find on map · double-click: Scene Regions" : "Find on map");
 
   const reveal = el.querySelector(".ib-clue-reveal");
   const state = REVEAL_STATE[level];
@@ -219,7 +219,7 @@ function updateRevealControl(el) {
   if (region) {
     const sight = level === "seers" ? getSight(regionSight(region))?.name : null;
     tip = `${REVEAL_TITLE[level]}${sight ? ` (${sight})` : ""}`;
-    if (!isRevelationScene(region.parent) || !isMapRegion(region)) tip += " · not in Scenes";
+    if (!isRevelationScene(region.parent) || !isMapRegion(region)) tip += " · not in Scene Regions";
     else if (gm) tip += ` · click: ${REVEAL_NEXT[nextReveal(region)]}`;
   }
   reveal.dataset.ibTip = tip;
@@ -275,7 +275,7 @@ function updateMapControl(el) {
     if (pic && img.getAttribute("src") !== pic) img.src = pic;
     img.hidden = !pic;
   }
-  setLinkTip(el, gm ? "View (only you) · double-click: Scenes" : "Map");
+  setLinkTip(el, gm ? "View (only you) · double-click: Scene Regions" : "Map");
 
   // Reveal all / veil all
   const reveal = el.querySelector(".ib-clue-reveal");
@@ -294,7 +294,7 @@ function updateMapControl(el) {
   alt.hidden = !(gm && inMaps && showableAlternates(scene).length);
   alt.classList.toggle("is-active", !!everyone);
   alt.dataset.ibTip = everyone ? `Everyone sees ${getSight(everyone)?.name ?? "?"}` : "Alternate reality for everyone";
-  if (!inMaps && scene) reveal.dataset.ibTip = "Not in Scenes";
+  if (!inMaps && scene) reveal.dataset.ibTip = "Not in Scene Regions";
 
   el.querySelector(".ib-clue-show").hidden = true;
   el.querySelector(".ib-clue-activate").hidden = true;
@@ -455,7 +455,7 @@ export async function pressControl(control, part = "reveal") {
       if (c.type !== "reveal") return cycleClue(c.key);
       const region = regionOf(c.key);
       if (!region) return ui.notifications.warn("Investigation Board: that region no longer exists.");
-      if (!isMapRegion(region)) return ui.notifications.warn(`Investigation Board: "${region.name}" isn't a map region (Scenes tab → List regions).`);
+      if (!isMapRegion(region)) return ui.notifications.warn(`Investigation Board: "${region.name}" isn't a map region (Scene Regions tab → List regions).`);
       return cycleReveal(region);
     }
     case "activate": return activate(c);

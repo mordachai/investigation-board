@@ -1,7 +1,10 @@
 <div class="ib-case-files">
     <nav class="ib-case-tabs" aria-label="Case Files">
         {{#each tabs}}
-        <a class="ib-case-tab {{#if this.active}}active{{/if}}" data-action="setTab" data-tab="{{this.id}}" aria-pressed="{{#if this.active}}true{{else}}false{{/if}}"><i class="fa-solid {{this.icon}}"></i> {{this.label}}</a>
+        <a class="ib-case-tab {{#if this.active}}active{{/if}}" data-action="setTab" data-tab="{{this.id}}" aria-label="{{this.firstLine}} {{this.secondLine}}" aria-pressed="{{#if this.active}}true{{else}}false{{/if}}">
+            <i class="fa-solid {{this.icon}}" aria-hidden="true"></i>
+            <span>{{this.firstLine}}<br>{{this.secondLine}}</span>
+        </a>
         {{/each}}
     </nav>
 {{#if mapsTab}}

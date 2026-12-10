@@ -3,7 +3,7 @@ import { MODULE_ID } from "../config.js";
 /**
  * Revelation maps — reveal a scene region by region instead of making players explore it.
  *
- * - A scene joins by being dropped on the Case Files "Scenes" tab: `flags.investigation-board
+ * - A scene joins by being dropped on the Case Files "Scene Regions" tab: `flags.investigation-board
  *   .revelation = {enabled, sort, veil}`. Players then see a veil over everything except
  *   the regions revealed to them (drawn client-side, see canvas/revelation-layer.js).
  *   The veil can be switched off (`veil.off`) for a scene that only needs alternate maps.
@@ -191,7 +191,7 @@ export function revelationScenes() {
 export async function addMapScene(scene) {
   if (!isGM() || scene?.documentName !== "Scene") return false;
   if (isRevelationScene(scene)) {
-    ui.notifications.info(`Investigation Board: "${scene.name}" is already in Scenes.`);
+    ui.notifications.info(`Investigation Board: "${scene.name}" is already in Scene Regions.`);
     return false;
   }
   const sort = revelationScenes().reduce((m, s) => Math.max(m, mapOf(s).sort ?? 0), 0) + 10;

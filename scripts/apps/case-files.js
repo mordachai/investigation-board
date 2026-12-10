@@ -40,17 +40,17 @@ const byKind = (a, b) => (KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind
 const SORTERS = { kind: byKind, alpha: byLabel };
 
 const TABS = [
-  { id: "clues", label: "Clues", icon: "fa-box-archive" },
-  { id: "maps", label: "Scenes", icon: "fa-map" },   // id stays "maps" (API, macros)
-  { id: "realities", label: "Alternate Realities", icon: ALT_ICON },
+  { id: "clues", firstLine: "Clue", secondLine: "Reveals", icon: "fa-box-archive" },
+  { id: "maps", firstLine: "Scene", secondLine: "Regions", icon: "fa-map" },   // id stays "maps" (API, macros)
+  { id: "realities", firstLine: "Alternate", secondLine: "Scenes", icon: ALT_ICON },
 ];
 
 /**
  * Case Files — GM-only organizer, in three tabs.
- * Clues: drop documents in, sort them into groups, keep GM comments, flip "revealed" to
+ * Clue Reveals: drop documents in, sort them into groups, keep GM comments, flip "revealed" to
  * show/hide their notes on the board, and drag a row onto the canvas to make a note.
- * Scenes (id "maps"): revelation maps — veil a scene and reveal it region by region (apps/case-maps.js).
- * Alternate Realities: other maps of those scenes that only their seers see
+ * Scene Regions (id "maps"): revelation maps — veil a scene and reveal it region by region (apps/case-maps.js).
+ * Alternate Scenes: other maps of those scenes that only their seers see
  * (apps/case-realities.js).
  */
 export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -136,9 +136,9 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
     return this.render();
   }
 
-  /** Scenes tab UI state, local to this window: collapsed scenes, open veil panels and region lists. */
+  /** Scene Regions tab UI state, local to this window: collapsed scenes, open veil panels and region lists. */
   _mapsState = { collapsed: new Set(), veilOpen: new Set(), listOpen: new Set() };
-  /** Alternate Realities tab UI state, local to this window: folded reality cards. */
+  /** Alternate Scenes tab UI state, local to this window: folded reality cards. */
   _realitiesState = { collapsed: new Set() };
 
   /** Focus a field (by data-focus-key) after the next render, and render. */
@@ -318,7 +318,7 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
     for (const row of this.element.querySelectorAll(".ib-case-entry")) {
       row.hidden = !!q && !row.dataset.search.includes(q);
     }
-    // Alternate Realities cards: a card whose name matches shows every scene, else only matching scenes.
+    // Alternate Scenes cards: a card whose name matches shows every scene, else only matching scenes.
     for (const card of this.element.querySelectorAll(".ib-sight[data-search]")) {
       const own = !q || card.dataset.search.includes(q);
       let any = false;
@@ -328,7 +328,7 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
       }
       card.hidden = !own && !any;
     }
-    // Scenes tab level headings: hidden while the filter hides every region row under them.
+    // Scene Regions tab level headings: hidden while the filter hides every region row under them.
     for (const head of this.element.querySelectorAll(".ib-case-entries > .ib-map-level-head")) {
       let row = head.nextElementSibling, any = false;
       for (; row && !row.classList.contains("ib-map-level-head"); row = row.nextElementSibling) any ||= !row.hidden;

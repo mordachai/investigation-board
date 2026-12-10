@@ -36,14 +36,14 @@
                 <a class="ib-case-tool {{#if this.listing}}active{{/if}}" data-action="toggleRegionList" data-ib-tip="List regions" aria-label="List regions"><i class="fa-solid fa-list-check"></i></a>
                 <a class="ib-case-tool ib-case-hover" data-action="makeSceneMacros" data-ib-tip="Scene macros"><i class="fa-solid fa-code"></i></a>
                 <a class="ib-case-tool {{#if this.current}}active{{/if}}" data-action="viewScene" data-ib-tip="{{#if this.current}}Viewing{{else}}View (only you){{/if}}"><i class="fa-solid fa-map"></i></a>
-                <a class="ib-case-tool ib-case-hover" data-action="removeScene" data-ib-tip="Remove from Scenes"><i class="fa-solid fa-xmark"></i></a>
+                <a class="ib-case-tool ib-case-hover" data-action="removeScene" data-ib-tip="Remove from Scene Regions"><i class="fa-solid fa-xmark"></i></a>
             </header>
 
             {{#if this.realities.length}}
             <div class="ib-map-realities">
                 {{#each this.realities}}
                 <span class="ib-map-reality {{#if this.everyone}}is-everyone{{/if}}" data-sight-id="{{this.id}}">
-                    <a class="ib-map-reality-name" data-action="gotoReality" data-ib-tip="Edit in Alternate Realities">{{#if this.video}}<video src="{{this.src}}" muted preload="metadata"></video>{{else}}<img src="{{this.src}}" alt="">{{/if}}<span>{{this.name}}</span></a>
+                    <a class="ib-map-reality-name" data-action="gotoReality" data-ib-tip="Edit in Alternate Scenes">{{#if this.video}}<video src="{{this.src}}" muted preload="metadata"></video>{{else}}<img src="{{this.src}}" alt="">{{/if}}<span>{{this.name}}</span></a>
                     <a class="ib-map-alt-all {{#if this.everyone}}active{{/if}}" data-action="toggleEveryone" data-ib-tip="{{#if this.everyone}}Shown to everyone{{else}}Show to everyone{{/if}}" aria-label="Show to everyone" aria-pressed="{{#if this.everyone}}true{{else}}false{{/if}}"><i class="fa-solid fa-users"></i></a>
                 </span>
                 {{/each}}
