@@ -48,12 +48,19 @@
 
 - **Case Files** (GM): every clue in one window. Hidden, partly found (actor name stays "???") or found; the notes show up for players on cue.
 - **Journal clue controls**: drop a clue into your journal and reveal it, show it to players or move the party from the text.
-- **Maps**: a veil over the scene, lifted one region at a time. **Alternate maps** only some players see (a medium's eyes, a hacker's overlay).
+- **Scene Regions**: a veil over the scene, lifted one region at a time.
+- **[Alternate Scenes](#alternate-scenes)**: show different versions of the same location to different players.
 - **Macros**: one click turns clues and regions into hotbar macros. Pairs with [Macro Button](https://github.com/mordachai/macro-button).
 - **Video notes**: CCTV, CRT, projector or phone footage with grain, glitches and a running timestamp, played in sync for all. [Watch](https://youtu.be/Lvu1c6NTcsU)
 - **Lists**: tick items off right on the board.
 - **Sci-Fi theme**: holo notes, terminal docs, glowing circuit connections and neon stamps (Encrypted, Flatlined, Logged, Signal Lost, Expunged, Target).
 - **Adventures**: export an Adventure and its Case Files, alternate maps and macros go with it.
+
+### Alternate Scenes
+
+**Watch how to set up Alternate Scenes.** Add a different map for the same location, then choose who can see it by selecting players or assigning a key item. Preview the alternate map as the GM and show it to everyone when the time is right.
+
+[<img width="900" alt="Watch the Alternate Scenes tutorial" src=".github/readme/video-alternate-scenes.webp" />](https://youtu.be/dJXCElLcG0E)
 
 ## Settings
 
