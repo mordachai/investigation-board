@@ -52,7 +52,7 @@
 - **[Alternate Scenes](#alternate-scenes)**: show different versions of the same location to different players.
 - **Macros**: one click turns clues and regions into hotbar macros. Pairs with [Macro Button](https://github.com/mordachai/macro-button).
 - **Video notes**: CCTV, CRT, projector or phone footage with grain, glitches and a running timestamp, played in sync for all. [Watch](https://youtu.be/Lvu1c6NTcsU)
-- **Lists**: tick items off right on the board.
+- **[Lists and timelines](#lists-and-timelines)**: tick items off right on the board, keep a timeline that sorts itself, and hide items until they're discovered.
 - **Sci-Fi theme**: holo notes, terminal docs, glowing circuit connections and neon stamps (Encrypted, Flatlined, Logged, Signal Lost, Expunged, Target).
 - **Adventures**: export an Adventure and its Case Files, alternate maps and macros go with it.
 
@@ -61,6 +61,26 @@
 **Watch how to set up Alternate Scenes.** Add a different map for the same location, then choose who can see it by selecting players or assigning a key item. Preview the alternate map as the GM and show it to everyone when the time is right.
 
 [<img width="900" alt="Watch the Alternate Scenes tutorial" src=".github/readme/video-alternate-scenes.webp" />](https://youtu.be/dJXCElLcG0E)
+
+### Lists and timelines
+
+A List note holds one item per line. Click an item on the board to tick it off for everyone; double-click the note for a larger view. Pick a style in the note's edit window: **Bullets**, **Boxes**, **Numbered** or **Timeline**.
+
+**Timeline.** Write one event per line, date first:
+
+```
+14 Oct 1925, 22:15 | Delia leaves the party
+14 Oct 1925, 23:40 | Lights seen in the boathouse
+Day 3, night | Body found
+```
+
+The note sorts the events by date (the text stays as you wrote it). It reads dates like `1925-10-14`, `14 Oct 1925`, `10/14/1925`, times like `23:40` or `11pm`, words like *night* or *dawn*, and your world calendar's month names. Game dates such as `Day 3, 22:00` sort by their numbers. An event whose date it can't read stays after the line above it. The **Game time** button writes the current date and time from the game calendar.
+
+**Hidden items (GM).** Right-click an item to hide it from players, and reveal it when they discover it. On a timeline you can also show only its date: players see when something happened, with its text blacked out. You can also start a line with `[hidden]` or `[date]` in the edit window, or use the eye button in the larger view. Players never see hidden lines, not even in the edit window, and editing the list doesn't remove them.
+
+**Add Event / Add Item.** Right-click a list to add a line without opening the edit window. Anyone can add one. The GM can add it already hidden.
+
+The **Timeline Dates** setting decides whether `05/10/1925` means 5 October or May 10. It's set from the GM's computer the first time and applies to everyone.
 
 ## Settings
 
@@ -72,6 +92,7 @@
 | **Automatic Scale per Scene** | Sizes notes to the map's width. With it on, *Scene Scale* is a multiplier; off, a fixed scale. |
 | **Show Selection Controls** | Selection box and rotate handle on selected notes. **Allow Scaling** adds the resize handle. |
 | **Drop Clues as Photos** | Clues dropped into a journal become small photos instead of links. Alt + drop does the other. |
+| **Timeline Dates** | Whether timelines read `05/10/1925` as day first or month first. Set from the GM's computer the first time; the same for everyone. |
 | **Character Name Key** | Where photo notes read an actor's name, e.g. `prototypeToken.name` or `system.alias`. |
 
 ## Install
