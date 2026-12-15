@@ -1,5 +1,5 @@
 import { MODULE_ID, SOCKET_NAME, DOC_BACKGROUNDS } from "../config.js";
-import { listItems, listStyleOf, toggleListItem } from "../utils/list-note.js";
+import { listItems, listStyleOf, toggleListItem, setListItemVisibility, nextListVisibility } from "../utils/list-note.js";
 import { socket, activeGlobalSounds, collaborativeUpdate } from "../utils/socket-handler.js";
 import { applyTapeEffectToElement, applyTapeEffectToSound } from "../utils/audio-utils.js";
 import { getActiveTheme, resolveInk, openDocument, mediaModeOf } from "../utils/helpers.js";
@@ -81,10 +81,25 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
     // List notes: items with their marker; clicking one ticks it off (see _onRender)
     const isList = noteType === "list";
     const listStyle = listStyleOf(noteData);
-    const listItemsCtx = isList ? listItems(noteData).map(item => ({
-      ...item,
-      marker: listStyle === "numbered" ? `${item.number}.` : listStyle === "bullets" ? "•" : "",
-    })) : [];
+    // Timeline: the date in the marker column. GM: every item, hidden ones faded, with an
+    // eye button that cycles shown → hidden → date only (timeline) → shown.
+    const VIS = {
+      shown:  { icon: "fa-eye",          tip: "Shown" },
+      hidden: { icon: "fa-eye-slash",    tip: "Hidden" },
+      date:   { icon: "fa-calendar-day", tip: "Date only" },
+    };
+    const listItemsCtx = isList ? listItems(noteData).map(item => {
+      const next = nextListVisibility(item.vis, listStyle);
+      return {
+        ...item,
+        marker: listStyle === "timeline" ? item.date
+          : listStyle === "numbered" ? (item.number ? `${item.number}.` : "")
+          : listStyle === "bullets" ? "•" : "",
+        visIcon: VIS[item.vis]?.icon ?? VIS.shown.icon,
+        visTip: `${VIS[item.vis]?.tip ?? "Shown"} · click: ${VIS[next].tip.toLowerCase()}`,
+        redactWidth: Math.min(40, Math.max(6, Math.round(item.redactLen * 0.6))),
+      };
+    }) : [];
 
     return {
       noteType: noteType,
@@ -289,10 +304,20 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
     });
 
     // List items: a click ticks the item off for everyone (the preview re-renders on update)
-    html.querySelectorAll(".ib-list-item[data-key]").forEach(li => {
+    html.querySelectorAll(".ib-list-item[data-key]:not(.is-redacted)").forEach(li => {
       li.addEventListener("click", ev => {
         ev.preventDefault();
         toggleListItem(this.document, li.dataset.key);
+      });
+    });
+    // GM: the eye button hides / reveals the item (doesn't tick it)
+    html.querySelectorAll(".ib-list-item .ib-list-vis").forEach(btn => {
+      btn.addEventListener("click", ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const li = btn.closest(".ib-list-item");
+        const style = listStyleOf(this.document.flags[MODULE_ID]);
+        setListItemVisibility(this.document, li.dataset.key, nextListVisibility(li.dataset.vis, style));
       });
     });
 

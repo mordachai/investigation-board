@@ -5,6 +5,7 @@ import { AppearanceDialog } from "./apps/appearance-dialog.js";
 import { SetupWarningDialog } from "./apps/setup-warning.js";
 import { refreshCaseUI } from "./utils/case-files.js";
 import { boardNotes } from "./canvas/board.js";
+import { systemDayFirst } from "./utils/list-note.js";
 
 export const registerSettings = function() {
 
@@ -230,6 +231,45 @@ export const registerSettings = function() {
   });
 
   // -------------------------------------------------------------------------
+  // Lists
+  // -------------------------------------------------------------------------
+  // How timelines read an all-number date like 05/10/1925. One choice for the whole
+  // world, so every client sorts the same way. The first GM to load the world gets it
+  // set from their system's date format (timelineDateOrderSet); they can change it here.
+  game.settings.register(MODULE_ID, "timelineDateOrder", {
+    name: "Timeline Dates",
+    hint: "How timelines read dates written in numbers, like 05/10/1925. The same for everyone.",
+    scope: "world",
+    config: true,
+    type: String,
+    choices: {
+      dmy: "Day first (dd/mm/yyyy)",
+      mdy: "Month first (mm/dd/yyyy)",
+    },
+    default: "mdy",
+    onChange: () => {
+      refreshAllDrawings();
+      // Open list previews re-sort too
+      for (const app of foundry.applications.instances.values()) {
+        if (app.id?.startsWith("note-preview-")) app.render();
+      }
+    }
+  });
+
+  game.settings.register(MODULE_ID, "timelineDateOrderSet", {
+    scope: "world",
+    config: false,
+    type: Boolean,
+    default: false
+  });
+
+  Hooks.once("ready", async () => {
+    if (!game.user.isGM || game.settings.get(MODULE_ID, "timelineDateOrderSet")) return;
+    await game.settings.set(MODULE_ID, "timelineDateOrder", systemDayFirst() ? "dmy" : "mdy");
+    await game.settings.set(MODULE_ID, "timelineDateOrderSet", true);
+  });
+
+  // -------------------------------------------------------------------------
   // Advanced
   // -------------------------------------------------------------------------
   game.settings.register(MODULE_ID, "characterNameKey", {
@@ -389,6 +429,7 @@ export const registerSettings = function() {
     inject("autoScale",             "Scale & Layout");
     inject("showSelectionControls", "Selection & Interaction");
     inject("cluePhotoDefault",      "Journal Clues");
+    inject("timelineDateOrder",     "Lists");
     inject("characterNameKey",      "Advanced");
   });
 };

@@ -57,8 +57,17 @@
             {{#if listTitle}}<div class="ib-list-title">{{listTitle}}</div>{{/if}}
             <ul class="ib-list-items is-{{listStyle}}">
                 {{#each listItems}}
-                <li class="ib-list-item {{#if this.done}}is-done{{/if}}" data-key="{{this.key}}">
-                    <span class="ib-list-marker">{{this.marker}}</span><span class="ib-list-text">{{this.text}}</span>
+                <li class="ib-list-item {{#if this.done}}is-done{{/if}} is-vis-{{this.vis}} {{#if this.redacted}}is-redacted{{/if}} {{#unless this.dated}}is-undated{{/unless}}"
+                    data-key="{{this.key}}" data-vis="{{this.vis}}">
+                    <span class="ib-list-marker">{{this.marker}}</span>
+                    {{#if this.redacted}}
+                    <span class="ib-list-text"><span class="ib-list-redacted" style="width: {{this.redactWidth}}ch"></span></span>
+                    {{else}}
+                    <span class="ib-list-text">{{this.text}}</span>
+                    {{/if}}
+                    {{#if ../isGM}}
+                    <button type="button" class="ib-list-vis" data-ib-tip="{{this.visTip}}"><i class="fas {{this.visIcon}}"></i></button>
+                    {{/if}}
                 </li>
                 {{else}}
                 <li class="ib-list-empty">Empty list</li>

@@ -93,9 +93,21 @@
       </div>
     </div>
 
-    <div class="form-group">
+    <div class="form-group ib-list-group">
       <label for="text">List:</label>
-      <textarea name="text" rows="8" placeholder="One item per line...">{{text}}</textarea>
+      <div class="ib-list-text-field {{#if (eq listStyle "timeline")}}is-timeline{{/if}}">
+        <textarea name="text" rows="8" placeholder="One item per line..."
+          data-placeholder-list="One item per line..."
+          data-placeholder-timeline="One event per line: date | event&#10;14 Oct 1925, 23:40 | Lights in the boathouse">{{text}}</textarea>
+        <div class="ib-list-text-tools">
+          <button type="button" class="ib-list-gametime" data-ib-tip="Insert game time">
+            <i class="fas fa-clock"></i> Game time
+          </button>
+          {{#if isGM}}
+          <span class="ib-list-hint">Start a line with [hidden] to hide it<span class="ib-timeline-only">, [date] to show only its date</span>.</span>
+          {{/if}}
+        </div>
+      </div>
     </div>
 
     <hr class="ib-section-divider">

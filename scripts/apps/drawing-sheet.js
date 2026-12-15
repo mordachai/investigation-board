@@ -6,7 +6,7 @@ import {
   NOTE_TYPE_LABELS,
   LIST_STYLES,
 } from '../config.js';
-import { listStyleOf, pruneDone } from '../utils/list-note.js';
+import { listStyleOf, pruneDone, playerListText, mergeHiddenLines, gameTimeLabel } from '../utils/list-note.js';
 import { getAvailablePinFiles, getActiveTheme, resolveInk, mediaModeOf, tapeEffectOn } from '../utils/helpers.js';
 import { collaborativeUpdate } from '../utils/socket-handler.js';
 import { getBoardLayer } from '../canvas/board.js';
@@ -122,6 +122,7 @@ export class CustomDrawingSheet extends DrawingConfig {
     // List fields
     context.listStyle = customData.listStyle;
     context.listStyles = LIST_STYLES;
+    context.isGM = game.user.isGM;
 
     // Enrich the linked object for display
     context.enrichedLinkedObject = context.linkedObject
@@ -207,7 +208,8 @@ export class CustomDrawingSheet extends DrawingConfig {
       // Computed here, not with (or …) in the template: some systems (City of Mist)
       // replace the global `or` helper with one that reads only two arguments.
       showTextFields: ["sticky", "photo", "index"].includes(noteType),
-      text: ibFlags.text ?? '',
+      // Players never get a list's hidden lines (they're put back on save)
+      text: (noteType === 'list' && !game.user.isGM) ? playerListText(ibFlags.text) : (ibFlags.text ?? ''),
       audioPath: ibFlags.audioPath || '',
       audioEffectEnabled: tapeEffectOn(ibFlags),
       linkedObject: ibFlags.linkedObject || '',
@@ -274,6 +276,57 @@ export class CustomDrawingSheet extends DrawingConfig {
     return {};
   }
 
+  /**
+   * List note dialog: the textarea follows the chosen style (timeline placeholder and
+   * hint), and "Game time" writes the game calendar's current time. On a timeline it
+   * becomes the date of the line the caret is on (`date | ` added when the line has
+   * none); in other styles it's inserted at the caret.
+   */
+  _bindListTools() {
+    const field = this.element.querySelector('.ib-list-text-field');
+    const textarea = field?.querySelector('textarea[name="text"]');
+    if (!field || !textarea) return;
+    const isTimeline = () => this.element.querySelector('input[name="listStyle"]:checked')?.value === 'timeline';
+    const applyStyle = () => {
+      const timeline = isTimeline();
+      field.classList.toggle('is-timeline', timeline);
+      textarea.placeholder = timeline ? textarea.dataset.placeholderTimeline : textarea.dataset.placeholderList;
+    };
+    this.element.querySelectorAll('input[name="listStyle"]').forEach(radio =>
+      radio.addEventListener('change', applyStyle));
+    applyStyle();
+
+    field.querySelector('.ib-list-gametime')?.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      const label = gameTimeLabel();
+      if (!label) return;
+      const value = textarea.value;
+      const caret = textarea.selectionStart ?? value.length;
+      let next, pos;
+      if (isTimeline()) {
+        const start = value.lastIndexOf('\n', caret - 1) + 1;
+        const endIdx = value.indexOf('\n', caret);
+        const end = endIdx < 0 ? value.length : endIdx;
+        const line = value.slice(start, end);
+        // Keep a [hidden]/[date] marker in front of the new date
+        const marker = line.match(/^\s*\[(hidden|date)\]\s*/i)?.[0] ?? '';
+        const rest = line.slice(marker.length);
+        const bar = rest.indexOf('|');
+        const text = bar >= 0 ? rest.slice(bar + 1).replace(/^\s*/, '') : rest.trim();
+        const newLine = `${marker}${label} | ${text}`;
+        next = value.slice(0, start) + newLine + value.slice(end);
+        pos = start + newLine.length;
+      } else {
+        const end = textarea.selectionEnd ?? caret;
+        next = value.slice(0, caret) + label + value.slice(end);
+        pos = caret + label.length;
+      }
+      textarea.value = next;
+      textarea.focus();
+      textarea.setSelectionRange(pos, pos);
+    });
+  }
+
   // ApplicationV2 lifecycle method
   _onRender(context, options) {
     super._onRender?.(context, options);
@@ -292,6 +345,9 @@ export class CustomDrawingSheet extends DrawingConfig {
           ?.classList.add('active');
       });
     });
+
+    // ---- List notes: timeline placeholder + "Game time" button ----
+    this._bindListTools();
 
     // ---- Film grain intensity — live label ----
     const grainRange = this.element.querySelector(
@@ -700,6 +756,12 @@ export class CustomDrawingSheet extends DrawingConfig {
           // Update the document flags
           const noteType = this.document.flags[MODULE_ID]?.type;
           const updates = {};
+
+          // A player's list text gets the lines they couldn't see put back, from the
+          // note's text as it is now (not as it was when the dialog opened)
+          if (noteType === 'list' && !game.user.isGM) {
+            data.text = mergeHiddenLines(this.document.flags[MODULE_ID]?.text, data.text || '');
+          }
 
           // Only save text for notes that have text fields
           if (noteType !== 'handout' && noteType !== 'pin') {

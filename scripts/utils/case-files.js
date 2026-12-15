@@ -1,6 +1,7 @@
 import { MODULE_ID } from "../config.js";
 import { getActorDisplayName, openDocument, mediaModeOf } from "./helpers.js";
 import { stripHtml, composeEntryText } from "./creation-utils.js";
+import { playerListText } from "./list-note.js";
 
 /**
  * Case Files — the GM's organizer for investigation assets.
@@ -1085,8 +1086,9 @@ function entryFromNote(drawing) {
   // Document and list notes have a title of their own (a list's body is its items).
   const title = ["document", "list"].includes(flags.type) ? (flags.title ?? "").trim() : "";
   if (flags.type === "list") {
+    // Only the items players see: an entry's text can end up on a note on the board
     entry.label = title || NOTE_NAME.list;
-    entry.text = raw.trim();
+    entry.text = playerListText(raw).trim();
     return entry;
   }
   entry.label = title || first?.trim() || NOTE_NAME[flags.type];

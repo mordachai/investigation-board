@@ -36,6 +36,7 @@ export const LIST_STYLES = {
   bullets: 'Bullets',
   boxes: 'Boxes',
   numbered: 'Numbered',
+  timeline: 'Timeline',
 };
 
 /**

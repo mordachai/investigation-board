@@ -3713,3 +3713,160 @@ input.ib-case-group-name {
   text-align: center;
   cursor: default;
 }
+
+/* Timeline style: date column, then a rail with a dot per event (undated: small dot) */
+.ib-list-preview .is-timeline .ib-list-marker {
+  flex: 0 0 auto;
+  width: 8.5em;
+  max-width: 34%;
+  text-align: right;
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
+.ib-list-preview .is-timeline .ib-list-text {
+  position: relative;
+  padding-left: 1.2em;
+}
+
+.ib-list-preview .is-timeline .ib-list-text::before {
+  content: "";
+  position: absolute;
+  left: 0.4em;
+  top: -4px;
+  bottom: -4px;
+  border-left: 2px solid currentColor;
+  opacity: 0.55;
+}
+
+.ib-list-preview .is-timeline .ib-list-item:first-child .ib-list-text::before { top: 0.6em; }
+.ib-list-preview .is-timeline .ib-list-item:last-child .ib-list-text::before { bottom: calc(100% - 0.6em); }
+.ib-list-preview .is-timeline .ib-list-item:only-child .ib-list-text::before { display: none; }
+
+.ib-list-preview .is-timeline .ib-list-text::after {
+  content: "";
+  position: absolute;
+  left: calc(0.4em + 1px - 0.24em);
+  top: calc(0.6em - 0.24em);
+  width: 0.48em;
+  height: 0.48em;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ib-list-preview .is-timeline .is-undated .ib-list-text::after {
+  left: calc(0.4em + 1px - 0.13em);
+  top: calc(0.6em - 0.13em);
+  width: 0.26em;
+  height: 0.26em;
+}
+
+/* Hidden items (GM view): faded. A date-only event keeps its date readable. */
+.ib-list-preview .ib-list-item.is-vis-hidden > .ib-list-marker,
+.ib-list-preview .ib-list-item.is-vis-hidden > .ib-list-text,
+.ib-list-preview .ib-list-items:not(.is-timeline) .ib-list-item.is-vis-date > .ib-list-marker,
+.ib-list-preview .ib-list-item.is-vis-date:not(.is-redacted) > .ib-list-text {
+  opacity: 0.35;
+}
+
+/* Date-only event (players): a black bar instead of the text, not clickable */
+.ib-list-preview .ib-list-item.is-redacted {
+  cursor: default;
+}
+
+.ib-list-preview .ib-list-item.is-redacted:hover {
+  background: none;
+}
+
+.ib-list-preview .ib-list-redacted {
+  display: inline-block;
+  max-width: 100%;
+  height: 0.8em;
+  vertical-align: middle;
+  background: currentColor;
+  opacity: 0.9;
+}
+
+/* GM eye button: always in its slot, faint until the row is hovered */
+.ib-list-preview .ib-list-vis {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 1.6em;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0 2px;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font-size: 0.7em;
+  line-height: 1;
+  opacity: 0.3;
+  cursor: pointer;
+}
+
+.ib-list-preview .ib-list-item:hover .ib-list-vis { opacity: 0.7; }
+.ib-list-preview .ib-list-vis:hover { opacity: 1; }
+
+/* Edit dialog: the list text takes the full width, label above it */
+.ib-note-config-form .form-group.ib-list-group {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.ib-note-config-form .form-group.ib-list-group > label {
+  flex: 0 0 auto;
+  line-height: normal;
+}
+
+/* Game time button + GM hint under the list text */
+.ib-list-text-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  width: 100%;
+}
+
+.ib-list-text-field textarea {
+  width: 100%;
+  min-height: 10em;
+  resize: vertical;
+}
+
+.ib-list-text-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ib-list-text-tools .ib-list-gametime {
+  flex: 0 0 auto;
+  width: auto;
+  font-size: 11px;
+  padding: 2px 8px;
+  line-height: 1.6;
+}
+
+.ib-list-hint {
+  font-size: 11px;
+  color: var(--ib-muted);
+}
+
+.ib-list-text-field:not(.is-timeline) .ib-timeline-only { display: none; }
+
+/* Add Event / Add Item dialog */
+.ib-list-item-dialog .ib-list-item-date {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+}
+
+.ib-list-item-dialog .ib-list-item-date input { flex: 1; }
+
+.ib-list-item-dialog .ib-list-gametime {
+  flex: 0 0 2em;
+  width: 2em;
+}

@@ -1,5 +1,5 @@
 import { MODULE_ID, SOCKET_NAME, VIDEO_EXTENSIONS, DEFAULT_STAMP_TINT, FONTS, DOC_BACKGROUNDS } from "../config.js";
-import { listItems, listStyleOf, toggleListItem } from "../utils/list-note.js";
+import { listItems, listStyleOf, toggleListItem, setListItemVisibility } from "../utils/list-note.js";
 import { isBoardActive, getBoardLayer } from "./board.js";
 import { collaborativeUpdate, collaborativeDelete, socket, activeGlobalSounds, activeVideoBroadcasts } from "../utils/socket-handler.js";
 import { truncateText, resolvePinImage, getAvailablePinFiles, pickPinFileForDrawing, resolveStampImage, getAvailableStampFiles, getActiveTheme, resolveInk, openDocument, mediaModeOf } from "../utils/helpers.js";
@@ -414,6 +414,8 @@ export class CustomDrawing extends Drawing {
   async _showContextMenu(event) {
     const noteData = this.document.flags?.[MODULE_ID];
     if (!noteData) return;
+    // List notes: the item right-clicked, if any (for Hide / Date only / Reveal)
+    const listRow = noteData.type === "list" ? this._listRowAt(event.global) : null;
 
     // Extract screen coordinates — handle both Foundry-wrapped events (interactionData.originalEvent)
     // and raw PIXI FederatedPointerEvents from pin sprite listeners (nativeEvent).
@@ -865,6 +867,42 @@ export class CustomDrawing extends Drawing {
 
     menu.appendChild(editOption);
     menu.appendChild(viewOption);
+
+    // List notes: add an item for everyone; the GM hides / reveals the item clicked
+    if (noteData.type === "list") {
+      const timeline = listStyleOf(noteData) === "timeline";
+      const addOption = document.createElement('div');
+      addOption.innerHTML = `<i class="fas fa-plus"></i> ${timeline ? "Add Event" : "Add Item"}`;
+      addOption.classList.add('ib-context-menu-item');
+      addOption.onclick = async (e) => {
+        e.stopPropagation();
+        menu.remove();
+        const { promptListItem } = await import("../apps/list-item-dialog.js");
+        await promptListItem(this.document);
+      };
+      menu.appendChild(addOption);
+
+      if (game.user.isGM && listRow) {
+        const noun = timeline ? "Event" : "Item";
+        const choices = [
+          { vis: "hidden", icon: "fa-eye-slash",    label: `Hide ${noun}` },
+          ...(timeline ? [{ vis: "date", icon: "fa-calendar-day", label: "Show Date Only" }] : []),
+          { vis: "shown",  icon: "fa-eye",          label: `Reveal ${noun}` },
+        ];
+        for (const choice of choices) {
+          if (choice.vis === listRow.vis) continue;
+          const visOption = document.createElement('div');
+          visOption.innerHTML = `<i class="fas ${choice.icon}"></i> ${choice.label}`;
+          visOption.classList.add('ib-context-menu-item');
+          visOption.onclick = async (e) => {
+            e.stopPropagation();
+            menu.remove();
+            await setListItemVisibility(this.document, listRow.key, choice.vis);
+          };
+          menu.appendChild(visOption);
+        }
+      }
+    }
 
     if (game.user.isGM) {
       const isHidden = this.document.hidden;
@@ -1926,9 +1964,12 @@ export class CustomDrawing extends Drawing {
 
   /**
    * List note: the theme's white paper, a centred title, then the items with their
-   * marker (bullet, box or number). Done items are struck through (bullets, numbers)
-   * or get a check in their box. The text shrinks to fit the page; past the minimum
-   * size the rest is cut with "+N more". Rows are kept in `_listRows` for hover/click.
+   * marker (bullet, box or number), or for a timeline the date column and a rail with a
+   * dot per event. Done items are struck through (bullets, numbers, timeline) or get a
+   * check in their box. Hidden items: faded for the GM, absent for players; a date-only
+   * event shows players its date and black bars. The text shrinks to fit the page; past
+   * the minimum size the rest is cut with "+N more". Rows are kept in `_listRows` for
+   * hover/click/right-click.
    */
   async _drawListNote(noteData) {
     const W = this.document.shape.width || 600;
@@ -2000,11 +2041,15 @@ export class CustomDrawing extends Drawing {
     const fontBoost = font === "Caveat" ? 1.6 : 1.0;
     const nominal = (refW / 200) * (noteData.fontSize || 9) * fontBoost;
 
-    const marginX = Math.round(W * 0.09);
+    const marginX = Math.round(W * 0.05);
     const top = Math.round(Math.max(55, H * 0.075));   // below the pin
     const bottom = Math.round(H * 0.06);
     const contentW = W - marginX * 2;
     const avail = H - top - bottom;
+
+    const timeline = style === "timeline";
+    const isGM = game.user.isGM;
+    const maxNumber = items.reduce((n, i) => Math.max(n, i.number ?? 0), 1);
 
     const layoutAt = (size) => {
       const titleStyle = new PIXI.TextStyle({
@@ -2012,22 +2057,46 @@ export class CustomDrawing extends Drawing {
         wordWrap: true, wordWrapWidth: contentW, align: "center",
       });
       const markerStyle = new PIXI.TextStyle({ fontFamily: font, fontSize: size, fill: ink });
-      let markerW;
-      if (style === "numbered") markerW = PIXI.TextMetrics.measureText(`${Math.max(items.length, 1)}.`, markerStyle).width;
+      const gap = size * 0.5;
+      // Timeline: a date column (as wide as the longest date, at most a third of the
+      // page, longer dates wrap), then a rail with a dot per event, then the text.
+      let markerW, dateW = 0, railW = 0, dateStyle = null;
+      if (timeline) {
+        const flat = new PIXI.TextStyle({ fontFamily: font, fontSize: size * 0.9, fill: ink });
+        const widest = items.reduce((w, i) => Math.max(w, i.date ? PIXI.TextMetrics.measureText(i.date, flat).width : 0), 0);
+        dateW = Math.min(Math.ceil(widest) + 1, contentW * 0.33);
+        dateStyle = new PIXI.TextStyle({
+          fontFamily: font, fontSize: size * 0.9, fill: ink,
+          wordWrap: true, wordWrapWidth: Math.max(10, dateW), align: "right", breakWords: true,
+        });
+        railW = size * 0.9;
+        markerW = (dateW ? dateW + gap : 0) + railW;
+      }
+      else if (style === "numbered") markerW = PIXI.TextMetrics.measureText(`${maxNumber}.`, markerStyle).width;
       else if (style === "boxes") markerW = size * 0.8;
       else markerW = PIXI.TextMetrics.measureText("•", markerStyle).width;
-      const gap = size * 0.5;
+      const textW = Math.max(20, contentW - markerW - gap);
       const bodyStyle = new PIXI.TextStyle({
         fontFamily: font, fontSize: size, fill: ink,
-        wordWrap: true, wordWrapWidth: Math.max(20, contentW - markerW - gap), align: "left",
+        wordWrap: true, wordWrapWidth: textW, align: "left",
         breakWords: true,
       });
+      const lineH = PIXI.TextMetrics.measureText("M", bodyStyle).lineHeight;
       const titleM = title ? PIXI.TextMetrics.measureText(title, titleStyle) : null;
       const titleH = titleM ? titleM.height + size * 0.8 : 0;
       const spacing = size * 0.45;
-      const metrics = items.map(i => PIXI.TextMetrics.measureText(i.text, bodyStyle));
-      const total = titleH + metrics.reduce((s, m) => s + m.height, 0) + spacing * Math.max(0, items.length - 1);
-      return { size, titleStyle, markerStyle, bodyStyle, markerW, gap, titleM, titleH, spacing, metrics, total };
+      const metrics = items.map(i => {
+        if (!i.redacted) return PIXI.TextMetrics.measureText(i.text, bodyStyle);
+        // A blacked-out text: bars about as long as the hidden text, wrapped like it
+        const total = Math.max(size * 3, i.redactLen * size * 0.5);
+        const lineWidths = [];
+        for (let left = total; left > 0; left -= textW) lineWidths.push(Math.min(left, textW));
+        return { lines: lineWidths.map(() => ""), lineWidths, lineHeight: lineH, height: lineWidths.length * lineH };
+      });
+      const dateMetrics = items.map(i => (timeline && i.date) ? PIXI.TextMetrics.measureText(i.date, dateStyle) : null);
+      const heights = items.map((_, k) => Math.max(metrics[k].height, dateMetrics[k]?.height ?? 0));
+      const total = titleH + heights.reduce((s, h) => s + h, 0) + spacing * Math.max(0, items.length - 1);
+      return { size, titleStyle, markerStyle, bodyStyle, dateStyle, markerW, dateW, railW, gap, titleM, titleH, spacing, metrics, dateMetrics, heights, total };
     };
 
     // Shrink to fit, down to 45% of the chosen size
@@ -2043,9 +2112,9 @@ export class CustomDrawing extends Drawing {
       const moreH = L.size * 1.4;
       let y = L.titleH;
       shown = 0;
-      for (const m of L.metrics) {
-        if (y + m.height + moreH > avail) break;
-        y += m.height + L.spacing;
+      for (const h of L.heights) {
+        if (y + h + moreH > avail) break;
+        y += h + L.spacing;
         shown++;
       }
     }
@@ -2065,25 +2134,42 @@ export class CustomDrawing extends Drawing {
     const textX = marginX + L.markerW + L.gap;
     const marks = new PIXI.Graphics();   // boxes, checks and strike lines, over the text
     const rows = [];
+    const railX = marginX + (L.dateW ? L.dateW + L.gap : 0) + L.railW / 2;
+    const dots = [];   // timeline: [y, radius, alpha] per event, drawn over the rail
     for (let i = 0; i < shown; i++) {
       const item = items[i];
       const m = L.metrics[i];
       const lineH = m.lineHeight;
+      // GM view of hidden items: faded. A date-only event keeps its date readable.
+      const faded = isGM && item.vis !== "shown";
+      const markAlpha = faded && !(timeline && item.vis === "date") ? 0.35 : 1;
+      const textAlpha = faded ? 0.35 : 1;
 
-      if (style === "boxes") {
+      if (timeline) {
+        if (item.date) {
+          const date = new PIXI.Text(item.date, L.dateStyle);
+          date.anchor.set(1, 0);
+          date.position.set(marginX + L.dateW, y + lineH * 0.05);   // smaller font, same first line
+          date.alpha = markAlpha;
+          this.listContainer.addChild(date);
+        }
+        // Undated lines (no "|") get a small dot
+        dots.push([y + lineH / 2, L.size * (item.dated ? 0.22 : 0.12), markAlpha]);
+      } else if (style === "boxes") {
         const b = L.size * 0.72;
         const bx = marginX;
         const by = y + (lineH - b) / 2;
-        marks.lineStyle(lineW, ink, 1);
+        marks.lineStyle(lineW, ink, markAlpha);
         marks.drawRect(bx, by, b, b);
         if (item.done) {
           // A hand-drawn check that overshoots the box a little
-          marks.lineStyle(lineW * 1.6, ink, 1);
+          marks.lineStyle(lineW * 1.6, ink, markAlpha);
           marks.moveTo(bx + b * 0.15, by + b * 0.5);
           marks.lineTo(bx + b * 0.42, by + b * 0.82);
           marks.lineTo(bx + b * 1.05, by - b * 0.2);
         }
-      } else {
+      } else if (style === "bullets" || item.number) {
+        // (A hidden item has no number: numbers count what players see)
         const marker = new PIXI.Text(style === "numbered" ? `${item.number}.` : "•", L.markerStyle);
         if (style === "numbered") {
           marker.anchor.set(1, 0);
@@ -2092,16 +2178,28 @@ export class CustomDrawing extends Drawing {
           marker.anchor.set(0.5, 0);
           marker.position.set(marginX + L.markerW / 2, y);
         }
+        marker.alpha = markAlpha;
         this.listContainer.addChild(marker);
       }
 
-      const text = new PIXI.Text(item.text, L.bodyStyle);
-      text.position.set(textX, y);
-      this.listContainer.addChild(text);
+      if (item.redacted) {
+        // Players, date-only event: black bars where the text would be
+        marks.lineStyle(0);
+        m.lineWidths.forEach((w, j) => {
+          marks.beginFill(ink, 0.9);
+          marks.drawRect(textX, y + j * lineH + lineH * 0.18, w, lineH * 0.64);
+          marks.endFill();
+        });
+      } else {
+        const text = new PIXI.Text(item.text, L.bodyStyle);
+        text.position.set(textX, y);
+        text.alpha = textAlpha;
+        this.listContainer.addChild(text);
+      }
 
-      // Done (bullets, numbers): a line through the whole item, marker included
+      // Done (bullets, numbers, timeline): a line through the whole item, marker included
       if (item.done && style !== "boxes") {
-        marks.lineStyle(lineW, ink, 0.9);
+        marks.lineStyle(lineW, ink, 0.9 * textAlpha);
         m.lines.forEach((_, j) => {
           const ly = y + j * lineH + lineH * 0.55;
           const x0 = (j === 0 ? marginX : textX) - L.size * 0.15;
@@ -2110,14 +2208,35 @@ export class CustomDrawing extends Drawing {
         });
       }
 
-      rows.push({
-        key: item.key,
-        left: marginX - L.size * 0.3,
-        right: W - marginX + L.size * 0.3,
-        top: y - L.spacing / 2,
-        bottom: y + m.height + L.spacing / 2,
-      });
-      y += m.height + L.spacing;
+      // Players can't tick an event they can't read
+      if (!item.redacted) {
+        rows.push({
+          key: item.key,
+          vis: item.vis,
+          left: marginX - L.size * 0.3,
+          right: W - marginX + L.size * 0.3,
+          top: y - L.spacing / 2,
+          bottom: y + L.heights[i] + L.spacing / 2,
+        });
+      }
+      y += L.heights[i] + L.spacing;
+    }
+
+    // Timeline rail: one line through every dot, then the dots
+    if (timeline && dots.length) {
+      const railLine = new PIXI.Graphics();
+      if (dots.length > 1) {
+        railLine.lineStyle(Math.max(1, L.size * 0.07), ink, 0.55);
+        railLine.moveTo(railX, dots[0][0]);
+        railLine.lineTo(railX, dots[dots.length - 1][0]);
+      }
+      for (const [dy, r, a] of dots) {
+        railLine.lineStyle(0);
+        railLine.beginFill(ink, a);
+        railLine.drawCircle(railX, dy, r);
+        railLine.endFill();
+      }
+      this.listContainer.addChild(railLine);
     }
     this.listContainer.addChild(marks);
 
