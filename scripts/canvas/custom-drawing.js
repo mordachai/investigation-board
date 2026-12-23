@@ -8,7 +8,7 @@ import { afterPress, canWriteOn, writeOnNote } from "./note-writer.js";
 import { NotePreviewer } from "../apps/note-previewer.js";
 import { getEntry, canAddNote, addNotes, similarEntries, attachNotes } from "../utils/case-files.js";
 import { VideoPlayer } from "../apps/video-player.js";
-import { drawAllConnectionLines, beginConnectionFrom, resetPinConnectionState, updateIncomingConnections, isBoardHidden, isInheritedHidden, isUnderVeil } from "./connection-manager.js";
+import { drawAllConnectionLines, beginConnectionFrom, finishConnectionOn, isInConnectionMode, resetPinConnectionState, updateIncomingConnections, isBoardHidden, isInheritedHidden, isUnderVeil } from "./connection-manager.js";
 
 // v13 namespaced imports
 const Drawing = foundry.canvas.placeables.Drawing;
@@ -342,6 +342,14 @@ export class CustomDrawing extends Drawing {
     g.beginFill(resolveInk(this.document.flags[MODULE_ID]?.textColor), 0.08);
     g.drawRoundedRect(row.left, row.top, row.right - row.left, row.bottom - row.top, 6);
     g.endFill();
+  }
+
+  /** While a connection is being made, a press anywhere on the note is its other end. */
+  _onClickLeft(event) {
+    if (!this.document.flags?.[MODULE_ID]?.type || !isInConnectionMode()) return super._onClickLeft(event);
+    event.stopPropagation();
+    this._listSuppressUntil = Date.now() + 1000;     // that press doesn't tick a list item
+    finishConnectionOn(this);
   }
 
   /**

@@ -1,5 +1,5 @@
 import { MODULE_ID } from "../config.js";
-import { BOARD_LAYER, getBoardLayer } from "./board.js";
+import { BOARD_LAYER, getBoardLayer, noteAt } from "./board.js";
 import { isInConnectionMode, resetPinConnectionState, clearConnectionNumbers, requestGlobalRedraw } from "./connection-manager.js";
 import { collaborativeCreateMany, collaborativeDelete } from "../utils/socket-handler.js";
 import { createNote, getNoteDimensions, openNoteFilePicker } from "../utils/creation-utils.js";
@@ -141,9 +141,7 @@ export class BoardLayer extends DrawingsLayer {
     if (game.activeTool !== "select" || isInConnectionMode()) return super._onClickLeft2(event);
     const { x, y } = event.interactionData.origin;
     // Locked notes let clicks through to the board
-    const onNote = this.placeables.some(({ visible, document: { x: left, y: top, shape } }) => visible
-      && x >= left && x <= left + shape.width && y >= top && y <= top + shape.height);
-    if (onNote) return;
+    if (noteAt({ x, y })) return;
     if (game.paused && !game.user.isGM) {
       ui.notifications.warn("GAME.PausedWarning", { localize: true });
       return;
