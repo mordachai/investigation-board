@@ -49,8 +49,8 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
     const noteData = this.document.flags[MODULE_ID];
     const noteType = noteData?.type || "sticky";
     
-    // Use the note's font or fall back to Rock Salt
-    const font = noteData?.font || "Rock Salt";
+    // The note's font, or the world's like on the board
+    const font = noteData?.font || game.settings.get(MODULE_ID, "font") || "Rock Salt";
     const fontClass = font.toLowerCase().replace(/\s+/g, '-');
 
     // Determine the frame path for photo notes or background for others
