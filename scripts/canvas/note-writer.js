@@ -2,7 +2,7 @@ import { MODULE_ID, NOTE_TYPE_LABELS, DOC_BACKGROUNDS, fontBoostOf } from "../co
 import { getActiveTheme, resolveInk, resolvePinImage } from "../utils/helpers.js";
 import { fitSize, textMargins, textStyleOf, wordSafeSize, polaroidHeight } from "../utils/text-fit.js";
 import { playerListText, mergeHiddenLines, pruneDone } from "../utils/list-note.js";
-import { onCircleKey, plainText, toggleCircle } from "../utils/circled-words.js";
+import { FIELD_MARKS, circleColor, circledHTML, drawRings, fromField, onCircleKey, plainText, toField, toggleCircle } from "../utils/circled-words.js";
 import { collaborativeUpdate, collaborativeDelete } from "../utils/socket-handler.js";
 import { boardNotes, getBoardLayer, isBoardActive } from "./board.js";
 
@@ -59,7 +59,7 @@ class NoteWriter {
     this.type = doc.flags[MODULE_ID].type;
     this.isList = this.type === "list";
     this.#build();
-    this.start = { text: this.field.value, title: this.title?.value };
+    this.start = { text: this.text, title: this.titleText };
     this.known = this.#liveText();     // the note's text our edits are based on
 
     this.onPress = event => { if (!this.sheet.contains(event.target)) this.close({ save: true }); };
@@ -72,7 +72,9 @@ class NoteWriter {
     this.#hideNote(true);
     this.arrange();
     this.field.focus();
-    if (!isNew) this.field.setSelectionRange(this.field.value.length, this.field.value.length);
+    // The text a new note starts with is there to be replaced
+    if (this.text && this.text === defaultText(this.type)) this.field.select();
+    else this.field.setSelectionRange(this.field.value.length, this.field.value.length);
   }
 
   get flags() {
@@ -80,7 +82,16 @@ class NoteWriter {
   }
 
   get edited() {
-    return this.field.value !== this.start.text || this.title?.value !== this.start.title;
+    return this.text !== this.start.text || this.titleText !== this.start.title;
+  }
+
+  // The fields hold circled words with invisible marks, not their (( ))
+  get text() {
+    return fromField(this.field.value);
+  }
+
+  get titleText() {
+    return this.title && fromField(this.title.value);
   }
 
   /** What this user may see of the note's text (players: a list's shown lines only). */
@@ -100,7 +111,7 @@ class NoteWriter {
       this.title = document.createElement("input");
       this.title.type = "text";
       this.title.placeholder = "Title";
-      this.title.value = this.flags.title ?? "";
+      this.title.value = toField(this.flags.title);
       this.title.addEventListener("keydown", event => {
         if (event.key !== "Enter" || event.ctrlKey || event.metaKey || event.isComposing) return;
         event.preventDefault();
@@ -113,8 +124,18 @@ class NoteWriter {
     this.field.spellcheck = false;
     this.field.placeholder = PLACEHOLDER[this.type];
     this.field.setAttribute("aria-label", NOTE_TYPE_LABELS[this.type]);
-    this.field.value = this.#liveText();
+    this.field.value = toField(this.#liveText());
     this.sheet.append(this.field);
+
+    // The same text, unseen, under each field: its circles are drawn there
+    this.rings = [this.title, this.field].filter(Boolean).map(field => {
+      const layer = document.createElement("div");
+      layer.className = "ib-writer-rings";
+      layer.setAttribute("aria-hidden", "true");
+      this.sheet.append(layer);
+      field.addEventListener("scroll", () => this.#drawRings());
+      return { field, layer };
+    });
 
     // The sheet covers the note's pin, so it shows one too (circuit style has none)
     const pin = getBoardLayer()?.get(this.doc.id)?.pinSprite;
@@ -133,14 +154,18 @@ class NoteWriter {
     circle.dataset.ibTip = "Circle words (Ctrl+B)";
     circle.addEventListener("mousedown", event => event.preventDefault());    // the text keeps its selection
     circle.addEventListener("click", () => {
-      toggleCircle(document.activeElement === this.title ? this.title : this.field);
+      toggleCircle(document.activeElement === this.title ? this.title : this.field, FIELD_MARKS);
     });
     this.sheet.append(circle);
 
-    this.sheet.addEventListener("input", () => this.arrange());
+    this.sheet.addEventListener("input", event => {
+      if (!event.isComposing) hideMarks(event.target);
+      this.arrange();
+    });
+    for (const type of ["copy", "cut"]) this.sheet.addEventListener(type, copyWithMarks);
     this.sheet.addEventListener("keydown", event => {
       event.stopPropagation();      // no Foundry shortcuts while writing
-      if (event.isComposing || (event.target.matches("textarea, input") && onCircleKey(event))) return;
+      if (event.isComposing || (event.target.matches("textarea, input") && onCircleKey(event, FIELD_MARKS))) return;
       const save = event.key === "Enter" && (event.ctrlKey || event.metaKey);
       if (!save && event.key !== "Escape") return;
       event.preventDefault();
@@ -161,7 +186,7 @@ class NoteWriter {
   /** Size, margins and look for the text as it is now, in scene units. */
   arrange() {
     if (this.closed) return;
-    const flags = { ...this.flags, text: this.field.value };
+    const flags = { ...this.flags, text: this.text };
     const theme = getActiveTheme();
     let { width, height } = this.doc.shape;
     let font, fontSize, side, top, bottom;
@@ -216,6 +241,28 @@ class NoteWriter {
       this.field.style.height = `${Math.max(lineHeight, this.field.scrollHeight)}px`;
     }
     this.#place();
+    this.#drawRings();
+  }
+
+  #drawRings() {
+    for (const { field, layer } of this.rings) {
+      const style = getComputedStyle(field);
+      Object.assign(layer.style, {
+        left: `${field.offsetLeft}px`,
+        top: `${field.offsetTop}px`,
+        width: `${field.clientWidth}px`,
+        height: `${field.clientHeight}px`,
+        fontSize: style.fontSize,
+        textAlign: style.textAlign,
+        lineHeight: field === this.title ? `${field.clientHeight}px` : style.lineHeight,
+        whiteSpace: field === this.title ? "pre" : "pre-wrap",
+      });
+      const text = document.createElement("div");
+      text.style.transform = `translate(${-field.scrollLeft}px, ${-field.scrollTop}px)`;
+      text.innerHTML = circledHTML(fromField(field.value));
+      layer.replaceChildren(text);
+      drawRings(text, new PIXI.Color(circleColor(this.flags)).toHex());
+    }
   }
 
   /** Over the note, whatever the view: larger when zoomed out, always within the screen. */
@@ -241,9 +288,12 @@ class NoteWriter {
     const live = this.#liveText();
     if (live !== this.known) {
       this.known = live;
-      if (this.field.value === this.start.text) this.field.value = this.start.text = live;
+      if (this.text === this.start.text) {
+        this.field.value = toField(live);
+        this.start.text = this.text;
+      }
       // Our own words are kept; say so, since saving them replaces the other version
-      else if (live !== this.field.value) this.#warn();
+      else if (live !== this.text) this.#warn();
     }
     this.arrange();
   }
@@ -273,7 +323,7 @@ class NoteWriter {
     if (!scene?.drawings.has(doc.id)) return;
 
     // A note started on the board and left empty was a stray double-click
-    const text = save ? this.field.value : (this.flags.text ?? "");
+    const text = save ? this.text : (this.flags.text ?? "");
     if (this.isNew && !text.trim() && !isConnected(doc)) return collaborativeDelete(doc.id, scene.id);
     if (!save || !this.edited) return;
     await collaborativeUpdate(doc.id, this.#changes(), scene.id);
@@ -283,22 +333,43 @@ class NoteWriter {
     const updates = {};
     const textKey = `flags.${MODULE_ID}.text`;
     if (this.isList) {
-      if (this.field.value !== this.start.text) {
-        const text = game.user.isGM ? this.field.value : mergeHiddenLines(this.flags.text, this.field.value);
+      if (this.text !== this.start.text) {
+        const text = game.user.isGM ? this.text : mergeHiddenLines(this.flags.text, this.text);
         updates[textKey] = text;
         Object.assign(updates, pruneDone(this.flags, text));
       }
-      if (this.title.value !== this.start.title) {
-        updates[`flags.${MODULE_ID}.title`] = this.title.value;
-        updates.name = plainText(this.title.value).trim() || NOTE_TYPE_LABELS.list;
+      if (this.titleText !== this.start.title) {
+        updates[`flags.${MODULE_ID}.title`] = this.titleText;
+        updates.name = plainText(this.titleText).trim() || NOTE_TYPE_LABELS.list;
       }
       return updates;
     }
-    const text = this.field.value.trimEnd();
+    const text = this.text.trimEnd();
     updates[textKey] = text;
     updates.name = plainText(text).trim() || NOTE_TYPE_LABELS[this.type];
     return updates;
   }
+}
+
+/** The text given to a new note of this type (Note Defaults). */
+const defaultText = type => type === "list" ? "" : game.settings.get(MODULE_ID, `${type}NoteDefaultText`);
+
+/** Brackets typed or pasted into a field turn into a circle. */
+function hideMarks(field) {
+  const value = toField(field.value);
+  if (value === field.value) return;
+  const caret = toField(field.value.slice(0, field.selectionStart)).length;
+  field.value = value;
+  field.setSelectionRange(caret, caret);
+}
+
+/** Copied text carries the brackets, not the invisible marks. */
+function copyWithMarks(event) {
+  const { value, selectionStart, selectionEnd } = event.target;
+  if (value === undefined || selectionStart === selectionEnd) return;
+  event.preventDefault();
+  event.clipboardData.setData("text/plain", fromField(value.slice(selectionStart, selectionEnd)));
+  if (event.type === "cut") document.execCommand("delete");
 }
 
 function isConnected(doc) {
