@@ -2404,7 +2404,7 @@ export class CustomDrawing extends Drawing {
     // Create the replacement note FIRST — if this fails (or the requesting user lacks
     // DRAWING_CREATE and the socket round-trip comes back empty), abort before the
     // pin and its connections are touched.
-    // createNote() handles all dimensions, fill, defaults, and opens the edit sheet.
+    // createNote() handles all dimensions, fill, defaults and what opens.
     const { createNote } = await import("../utils/creation-utils.js");
     const newDoc = await createNote(targetType, { x: savedX, y: savedY });
 

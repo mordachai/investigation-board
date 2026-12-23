@@ -540,6 +540,13 @@ Hooks.on("createDrawing", (drawing, options, userId) => {
     }, 250);
   }
 
+  // The others are selected, with their quick actions: a double-click writes on them
+  if (requesterId === game.user.id && options.ibSelect && options.skipAutoOpen) {
+    setTimeout(() => {
+      if (isBoardActive()) getBoardLayer()?.get(drawing.id)?.control({ releaseOthers: true });
+    }, 100);
+  }
+
   // Pins and yarn once the new note is drawn
   setTimeout(() => requestGlobalRedraw(), 300);
 });

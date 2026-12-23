@@ -358,7 +358,12 @@ export async function createNote(noteType, { x = null, y = null, mediaMode = "au
       linkedObject: "",
       ...extraFlags
     },
-  }), { skipAutoOpen: write || noteType === "pin", ibWrite: write });
+  }), {
+    // Only notes that can't be filled in on the board open their edit window
+    skipAutoOpen: !["document", "media"].includes(noteType),
+    ibWrite: write,
+    ibSelect: !write && noteType !== "pin",
+  });
 
   // Make sure the select tool is active so the user can immediately move the note
   if (isBoardActive() && game.activeTool !== "select") {
