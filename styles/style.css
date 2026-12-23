@@ -4147,7 +4147,8 @@ input.ib-case-group-name {
 
 /* Circled words in the preview (circled-words.js): a pen line, or a neon tube in Sci-Fi */
 .ib-note-preview .preview-text:has(.ib-circled) {
-  padding: 0.5em 0.4em;      /* the text scrolls: room for a circle on its first and last line */
+  padding: 0.5em 0.8em;      /* the text scrolls: room for a circle at any edge */
+  overflow-x: hidden;
   line-height: 1.9;
 }
 
