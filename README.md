@@ -37,10 +37,12 @@
 ## Quick Start
 
 1. Open the **Investigation Board** toolbar (magnifying glass) and click a note type.
-2. **Connect**: click a note's pin, then another note's pin. Right-click empty canvas while connecting to create a new linked note there.
-3. **Drag anything in**: Actors, Items, Scenes, journal pages, sounds, image files, or paste an image (Ctrl+V).
-4. **Right-click a note**: stamps, hide/reveal, frame swap, open the linked document.
-5. **GM**: open **Case Files** to decide what players have discovered, and reveal maps region by region.
+2. **Write**: double-click a note to write on it, or double-click the empty board to start a sticky note there. **Ctrl+B** circles the selected words.
+3. **Connect**: click a note's pin, then anywhere on another note. Right-click empty canvas while connecting to create a new linked note there.
+4. **Drag anything in**: Actors, Items, Scenes, journal pages, sounds, image files, or paste an image (Ctrl+V).
+5. **Select a note** for quick actions: colors, picture, connect, view.
+6. **Right-click a note**: stamps, hide/reveal, frame swap, open the linked document.
+7. **GM**: open **Case Files** to decide what players have discovered, and reveal maps region by region.
 
 **Shift + drag** a pin to move it · **Alt + drag** to resize it · **Delete**, **Ctrl+C / V**, **Ctrl+Z** work for everyone · **Esc** cancels a connection.
 

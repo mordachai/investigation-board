@@ -3,7 +3,8 @@ import { listItems, listStyleOf, toggleListItem, setListItemVisibility } from ".
 import { isBoardActive, getBoardLayer } from "./board.js";
 import { collaborativeUpdate, collaborativeDelete, socket, activeGlobalSounds, activeVideoBroadcasts } from "../utils/socket-handler.js";
 import { truncateText, resolvePinImage, getAvailablePinFiles, pickPinFileForDrawing, resolveStampImage, getAvailableStampFiles, getActiveTheme, resolveInk, openDocument, mediaModeOf } from "../utils/helpers.js";
-import { hasFitLayout, layoutText, polaroidHeight, stretchArt } from "../utils/text-fit.js";
+import { circleBoxes, circleColor, drawCircles, plainText } from "../utils/circled-words.js";
+import { centredCircles, hasFitLayout, layoutText, polaroidHeight, stretchArt } from "../utils/text-fit.js";
 import { afterPress, canWriteOn, writeOnNote } from "./note-writer.js";
 import { NotePreviewer } from "../apps/note-previewer.js";
 import { getEntry, canAddNote, addNotes, similarEntries, attachNotes } from "../utils/case-files.js";
@@ -545,7 +546,7 @@ export class CustomDrawing extends Drawing {
         connections.forEach((conn, i) => {
           const targetDrawing = getBoardLayer()?.get(conn.targetId);
           const targetFlags = targetDrawing?.document.flags[MODULE_ID];
-          const rawText = (targetFlags?.text || targetFlags?.title || '')
+          const rawText = plainText(targetFlags?.text || targetFlags?.title)
             .replace(/<[^>]*>/g, '').trim();
           const targetLabel = rawText.slice(0, 22) || `Note (${conn.targetId.slice(0, 6)}…)`;
 
@@ -1356,7 +1357,7 @@ export class CustomDrawing extends Drawing {
     const fitted = hasFitLayout(noteData);
     const layoutType = noteData.type + (fitted ? ":fit" : "");
     if (this._ibLayoutType && this._ibLayoutType !== layoutType) {
-      for (const key of ["bgShadow", "bgSprite", "photoImageSprite", "photoMask", "noteText", "stampSprite"]) {
+      for (const key of ["bgShadow", "bgSprite", "photoImageSprite", "photoMask", "noteText", "circleMarks", "stampSprite"]) {
         const sprite = this[key];
         if (!sprite) continue;
         sprite.parent?.removeChild(sprite);
@@ -1955,6 +1956,7 @@ export class CustomDrawing extends Drawing {
       this.noteText.text = layout.text;
       this.noteText.anchor.set(0.5);
       this.noteText.position.set(layout.x, layout.y);
+      this._drawCircledWords(layout.circles, layout.style.fontSize);
       return this._loadStampTexture(noteData);
     }
 
@@ -1981,7 +1983,7 @@ export class CustomDrawing extends Drawing {
       wordWrapWidth: width - 2, // Uses document shape width — scaling adds more wrap space
       align: "center",
     });
-    const truncatedText = truncateText(noteData.text || "Default Text", font, noteData.type, fontSize, width, height);
+    const truncatedText = truncateText(plainText(noteData.text) || "Default Text", font, noteData.type, fontSize, width, height);
     if (!this.noteText || this.noteText.destroyed) {
       this.noteText = new PIXI.Text(truncatedText, textStyle);
       this.noteText.anchor.set(0.5);
@@ -1995,9 +1997,21 @@ export class CustomDrawing extends Drawing {
       // Offset scales with height so caption stays anchored in the white strip at any note size
       const photoTextOffset = height * (25 / 290);
       this.noteText.position.set(width / 2, isPhoto ? height - photoTextOffset : height / 2);
+      this._drawCircledWords(centredCircles(noteData.text, truncatedText, textStyle), fontSize);
     }
 
     await this._loadStampTexture(noteData);
+  }
+
+  /** Circles around words of `noteText`; boxes are relative to its centre. */
+  _drawCircledWords(boxes, fontSize) {
+    if (!boxes.length && !this.circleMarks) return;
+    if (!this.circleMarks || this.circleMarks.destroyed) {
+      this.circleMarks = new PIXI.Graphics();
+      this.shape.addChild(this.circleMarks);
+    }
+    this.circleMarks.clear();
+    drawCircles(this.circleMarks, boxes, this.noteText.position, fontSize, circleColor(this.document.flags[MODULE_ID]));
   }
 
   /**
@@ -2070,8 +2084,12 @@ export class CustomDrawing extends Drawing {
     const font = noteData.font || game.settings.get(MODULE_ID, "font");
     const ink = resolveInk(noteData.textColor);
     const style = listStyleOf(noteData);
-    const items = listItems(noteData);
-    const title = String(noteData.title ?? "").trim();
+    // Drawn without the marks of circled words; `marked` keeps them for the circles
+    const items = listItems(noteData).map(item => ({
+      ...item, date: plainText(item.date), text: plainText(item.text), marked: item.text, markedDate: item.date,
+    }));
+    const markedTitle = String(noteData.title ?? "").trim();
+    const title = plainText(markedTitle);
 
     // Same size scale as index cards: anchored to the index width setting, not the
     // note's own width, so scaling the note gives room without changing the text size.
@@ -2157,6 +2175,10 @@ export class CustomDrawing extends Drawing {
       }
     }
 
+    const circles = new PIXI.Graphics();
+    const fadedCircles = new PIXI.Graphics();     // GM view of hidden items
+    fadedCircles.alpha = 0.35;
+
     // Title
     let y = top;
     if (L.titleM) {
@@ -2164,6 +2186,8 @@ export class CustomDrawing extends Drawing {
       titleText.anchor.set(0.5, 0);
       titleText.position.set(W / 2, y);
       this.listContainer.addChild(titleText);
+      drawCircles(circles, circleBoxes(markedTitle, title, L.titleStyle),
+        { x: (W - L.titleM.width) / 2, y }, L.size * 1.35, circleColor(noteData));
       y += L.titleH;
     }
 
@@ -2190,6 +2214,9 @@ export class CustomDrawing extends Drawing {
           date.position.set(marginX + L.dateW, y + lineH * 0.05);   // smaller font, same first line
           date.alpha = markAlpha;
           this.listContainer.addChild(date);
+          const { width } = L.dateMetrics[i];
+          drawCircles(markAlpha < 1 ? fadedCircles : circles, circleBoxes(item.markedDate, item.date, L.dateStyle),
+            { x: marginX + L.dateW - width, y: date.y }, L.size * 0.9, circleColor(noteData));
         }
         // Undated lines (no "|") get a small dot
         dots.push([y + lineH / 2, L.size * (item.dated ? 0.22 : 0.12), markAlpha]);
@@ -2233,6 +2260,8 @@ export class CustomDrawing extends Drawing {
         text.position.set(textX, y);
         text.alpha = textAlpha;
         this.listContainer.addChild(text);
+        drawCircles(faded ? fadedCircles : circles, circleBoxes(item.marked, item.text, L.bodyStyle),
+          text.position, L.size, circleColor(noteData));
       }
 
       // Done (bullets, numbers, timeline): a line through the whole item, marker included
@@ -2276,7 +2305,7 @@ export class CustomDrawing extends Drawing {
       }
       this.listContainer.addChild(railLine);
     }
-    this.listContainer.addChild(marks);
+    this.listContainer.addChild(marks, circles, fadedCircles);
 
     if (shown < items.length) {
       const more = new PIXI.Text(`+${items.length - shown} more`, L.markerStyle);

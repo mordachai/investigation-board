@@ -1,5 +1,6 @@
 import { MODULE_ID, DEFAULT_CONNECTION_LINE_STYLE, fontBoostOf } from "../config.js";
 import { getActiveTheme, resolveInk } from "./helpers.js";
+import { circleBoxes, hasCircles, plainText } from "./circled-words.js";
 
 /**
  * Notes that take the size of their text (sticky, photo, index card).
@@ -52,7 +53,7 @@ function measure(flags, text, fontSize, wrapWidth, breakWords = true) {
     breakWords,
     align: "center",
   });
-  return { style, metrics: PIXI.TextMetrics.measureText(text || " ", style) };
+  return { style, metrics: PIXI.TextMetrics.measureText(plainText(text) || " ", style) };
 }
 
 /**
@@ -145,7 +146,8 @@ export function fitGeometry(flags, x, width) {
 /* -------------------------------------------- */
 
 /**
- * What to draw in a note of a given size: text, style and centre. Text too long for it
+ * What to draw in a note of a given size: text, style, centre and the boxes of its
+ * circled words (relative to the centre). Text too long for it
  * (sized by hand, or past the largest size) shrinks, and is cut only when it can't shrink
  * any further.
  */
@@ -154,7 +156,7 @@ export function layoutText(flags, width, height) {
   const room = Math.max(10, height - top - bottom);
   const wrap = width - 2 * side;
   const full = wordSafeSize(flags, wrap);
-  let text = flags.text || "";
+  let text = plainText(flags.text);
 
   let size = full;
   let { style, metrics } = measure(flags, text, size, wrap);
@@ -168,7 +170,14 @@ export function layoutText(flags, width, height) {
     const lines = Math.max(1, Math.floor(room / metrics.lineHeight));
     text = `${metrics.lines.slice(0, lines).join("\n").replace(/.?\s*$/, "")}…`;
   }
-  return { text, style, x: width / 2, y: top + room / 2 };
+  const circles = hasCircles(flags.text) ? centredCircles(flags.text, text, style) : [];
+  return { text, style, circles, x: width / 2, y: top + room / 2 };
+}
+
+/** Boxes of the circled words of a text drawn around its centre. */
+export function centredCircles(text, drawn, style) {
+  const { width, height } = PIXI.TextMetrics.measureText(drawn, style);
+  return circleBoxes(text, drawn, style).map(box => ({ ...box, x: box.x - width / 2, y: box.y - height / 2 }));
 }
 
 /**

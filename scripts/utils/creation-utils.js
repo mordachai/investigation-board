@@ -1,6 +1,7 @@
 import { MODULE_ID, FONTS, NOTE_TYPE_LABELS } from "../config.js";
 import { BOARD_LAYER, isBoardActive, boardNotes } from "../canvas/board.js";
 import { getActorDisplayName, getEffectiveScale, getActiveTheme, getDefaultInk } from "./helpers.js";
+import { plainText } from "./circled-words.js";
 import { FIT_TYPES, fitGeometry, fitSize } from "./text-fit.js";
 import { collaborativeCreate, collaborativeCreateMany, collaborativeUpdate } from "./socket-handler.js";
 import { getEntry, findEntryBySource } from "./case-files.js";
@@ -126,7 +127,7 @@ function buildNoteCreateData({ x, y, width, height, fillColor, fillAlpha, flags 
   // Mirror text (or title, for document notes) into the top-level `name` field so the
   // note is identifiable by content in Foundry's Drawings sidebar list instead of
   // showing a raw ID. Handout/pin have no text field — fall back to the type label.
-  const name = (["document", "list"].includes(flags.type) ? flags.title : flags.text)?.trim()
+  const name = plainText(["document", "list"].includes(flags.type) ? flags.title : flags.text).trim()
     || NOTE_TYPE_LABELS[flags.type]
     || "";
 
@@ -212,7 +213,7 @@ async function reframe(flags, frame, { x, y, width, height }, scale = 1) {
     width: size.width,
     height: size.height,
     fillAlpha: frame === "handout" ? 0.001 : 1,
-    name: frame === "photo" ? (changes.text || NOTE_TYPE_LABELS.photo) : NOTE_TYPE_LABELS.handout,
+    name: frame === "photo" ? (plainText(changes.text) || NOTE_TYPE_LABELS.photo) : NOTE_TYPE_LABELS.handout,
     flags: changes,
   };
 }

@@ -149,6 +149,8 @@ export const THEME_ASSETS = {
     // On-board editor (note-writer.js): the photo's caption strip, and the sheet's outline
     captionPaper: '#dadada',
     writerAccent: '#ffffff',
+    // Circled words (circled-words.js); onTint: sticky colours the usual one is lost on
+    circle: { color: '#d3121f' },
     pinFolder: DEFAULT_PIN_FOLDER,
     stampFolder: DEFAULT_STAMP_FOLDER,
     stampTint: DEFAULT_STAMP_TINT,
@@ -185,6 +187,12 @@ export const THEME_ASSETS = {
     // On-board editor (note-writer.js): the photo's caption strip, and the sheet's outline
     captionPaper: '#0a1317',
     writerAccent: '#39e6ff',
+    // Circled words (circled-words.js); onTint: sticky colours the usual one is lost on
+    circle: {
+      color: '#ff2bd6',
+      neon: true,
+      onTint: { '#ff66e8': '#2a1bff', '#ff5c5c': '#2a1bff' },
+    },
     // Room under a fitted photo caption (share of the frame): clears "REC ARCHIVED"
     captionInset: 0.105,
     // Amber fill with a thin magenta outline: reads like a neon sign on every holo

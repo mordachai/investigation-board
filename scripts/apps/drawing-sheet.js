@@ -9,6 +9,7 @@ import {
 import { listStyleOf, pruneDone, playerListText, mergeHiddenLines, gameTimeLabel } from '../utils/list-note.js';
 import { getAvailablePinFiles, getActiveTheme, resolveInk, fontChoices, mediaModeOf, tapeEffectOn } from '../utils/helpers.js';
 import { collaborativeUpdate } from '../utils/socket-handler.js';
+import { onCircleKey, plainText } from '../utils/circled-words.js';
 import { getBoardLayer } from '../canvas/board.js';
 import { applyTapeEffectToSound } from '../utils/audio-utils.js';
 import { VideoPlayer } from '../apps/video-player.js';
@@ -350,6 +351,8 @@ export class CustomDrawingSheet extends DrawingConfig {
 
     // ---- List notes: timeline placeholder + "Game time" button ----
     this._bindListTools();
+    // Ctrl+B circles the selected words (sticky, photo, index, list)
+    this.element.querySelector('.ib-can-circle')?.addEventListener('keydown', onCircleKey);
 
     // ---- Film grain intensity — live label ----
     const grainRange = this.element.querySelector(
@@ -867,14 +870,14 @@ export class CustomDrawingSheet extends DrawingConfig {
           // instead of showing raw IDs. Handout/pin have no text field, so fall back
           // to the type label.
           if (noteType === 'document' || noteType === 'list') {
-            updates.name = (data.title || '').trim() || NOTE_TYPE_LABELS[noteType];
+            updates.name = plainText(data.title).trim() || NOTE_TYPE_LABELS[noteType];
           } else if (noteType === 'handout' || noteType === 'pin') {
             updates.name = NOTE_TYPE_LABELS[noteType];
           } else {
             const typeLabel = noteType === 'media'
               ? (mediaModeOf(this.document.flags[MODULE_ID]) === 'video' ? 'Video Note' : 'Audio Note')
               : NOTE_TYPE_LABELS[noteType];
-            updates.name = (data.text || '').trim() || typeLabel || '';
+            updates.name = plainText(data.text).trim() || typeLabel || '';
           }
 
           if (data.linkedObject !== undefined) {

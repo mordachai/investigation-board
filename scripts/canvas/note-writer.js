@@ -2,6 +2,7 @@ import { MODULE_ID, NOTE_TYPE_LABELS, DOC_BACKGROUNDS, fontBoostOf } from "../co
 import { getActiveTheme, resolveInk, resolvePinImage } from "../utils/helpers.js";
 import { fitSize, textMargins, textStyleOf, wordSafeSize, polaroidHeight } from "../utils/text-fit.js";
 import { playerListText, mergeHiddenLines, pruneDone } from "../utils/list-note.js";
+import { onCircleKey, plainText, toggleCircle } from "../utils/circled-words.js";
 import { collaborativeUpdate, collaborativeDelete } from "../utils/socket-handler.js";
 import { boardNotes, getBoardLayer, isBoardActive } from "./board.js";
 
@@ -125,10 +126,21 @@ class NoteWriter {
       this.sheet.append(img);
     }
 
+    const circle = document.createElement("button");
+    circle.type = "button";
+    circle.className = "ib-writer-circle";
+    circle.textContent = "Circle";
+    circle.dataset.ibTip = "Circle words (Ctrl+B)";
+    circle.addEventListener("mousedown", event => event.preventDefault());    // the text keeps its selection
+    circle.addEventListener("click", () => {
+      toggleCircle(document.activeElement === this.title ? this.title : this.field);
+    });
+    this.sheet.append(circle);
+
     this.sheet.addEventListener("input", () => this.arrange());
     this.sheet.addEventListener("keydown", event => {
       event.stopPropagation();      // no Foundry shortcuts while writing
-      if (event.isComposing) return;
+      if (event.isComposing || (event.target.matches("textarea, input") && onCircleKey(event))) return;
       const save = event.key === "Enter" && (event.ctrlKey || event.metaKey);
       if (!save && event.key !== "Escape") return;
       event.preventDefault();
@@ -214,11 +226,11 @@ class NoteWriter {
     const scale = Math.min(
       Math.max(canvas.stage.scale.x, READABLE_PX / fontSize),
       (window.innerWidth - 20) / width,
-      (window.innerHeight - 20) / height
+      (window.innerHeight - 52) / height
     );
     const at = canvas.clientCoordinatesFromCanvas({ x: x + shape.width / 2, y: y + this.offset });
     const left = Math.clamp(at.x - (width * scale) / 2, 10, Math.max(10, window.innerWidth - width * scale - 10));
-    const top = Math.clamp(at.y, 10, Math.max(10, window.innerHeight - height * scale - 10));
+    const top = Math.clamp(at.y, 42, Math.max(42, window.innerHeight - height * scale - 10));
     this.sheet.style.transform = `translate(${left}px, ${top}px) scale(${scale})`;
     this.sheet.style.setProperty("--ib-writer-px", `${1 / scale}px`);   // one screen pixel
   }
@@ -278,13 +290,13 @@ class NoteWriter {
       }
       if (this.title.value !== this.start.title) {
         updates[`flags.${MODULE_ID}.title`] = this.title.value;
-        updates.name = this.title.value.trim() || NOTE_TYPE_LABELS.list;
+        updates.name = plainText(this.title.value).trim() || NOTE_TYPE_LABELS.list;
       }
       return updates;
     }
     const text = this.field.value.trimEnd();
     updates[textKey] = text;
-    updates.name = text.trim() || NOTE_TYPE_LABELS[this.type];
+    updates.name = plainText(text).trim() || NOTE_TYPE_LABELS[this.type];
     return updates;
   }
 }

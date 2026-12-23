@@ -2,6 +2,7 @@ import { MODULE_ID, SOCKET_NAME, DOC_BACKGROUNDS, fontBoostOf } from "../config.
 import { listItems, listStyleOf, toggleListItem, setListItemVisibility, nextListVisibility } from "../utils/list-note.js";
 import { socket, activeGlobalSounds, collaborativeUpdate } from "../utils/socket-handler.js";
 import { applyTapeEffectToElement, applyTapeEffectToSound } from "../utils/audio-utils.js";
+import { circleColor, circledHTML, hasCircles } from "../utils/circled-words.js";
 import { getActiveTheme, resolveInk, openDocument, mediaModeOf } from "../utils/helpers.js";
 
 // v13 namespaced imports
@@ -92,7 +93,8 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
       const next = nextListVisibility(item.vis, listStyle);
       return {
         ...item,
-        marker: listStyle === "timeline" ? item.date
+        html: circledHTML(item.text),
+        marker: listStyle === "timeline" ? circledHTML(item.date)
           : listStyle === "numbered" ? (item.number ? `${item.number}.` : "")
           : listStyle === "bullets" ? "•" : "",
         visIcon: VIS[item.vis]?.icon ?? VIS.shown.icon,
@@ -106,10 +108,13 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
       isList,
       listStyle,
       listItems: listItemsCtx,
-      listTitle: isList ? (noteData?.title || "") : "",
+      listTitle: isList ? circledHTML(noteData?.title) : "",
       listFont: noteData?.font || game.settings.get(MODULE_ID, "font"),
       listBackground: isList ? (getActiveTheme().docBackgrounds?.whitepaper ?? DOC_BACKGROUNDS.whitepaper).path : "",
       text: noteData?.text || "",
+      textHTML: circledHTML(noteData?.text),
+      circleColor: circleColor(noteData),
+      circleNeon: !!getActiveTheme().circle.neon,
       image: noteData?.image || "modules/investigation-board/assets/placeholder.webp",
       audioPath: audioPath,
       framePath: framePath,
@@ -347,6 +352,18 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
   _bindInlineEditing(html) {
     const editables = html.querySelectorAll(".ib-editable-text");
     editables.forEach(el => {
+      // Circled words turn into their ((marks)) while the text is edited
+      const written = () => this.document.flags[MODULE_ID]?.[el.dataset.field] ?? "";
+      el.addEventListener("focus", () => {
+        if (!hasCircles(written())) return;
+        el.textContent = written();
+        setTimeout(() => {
+          const selection = window.getSelection();
+          if (document.activeElement !== el || (selection.rangeCount && el.contains(selection.anchorNode) && selection.anchorNode !== el)) return;
+          selection.selectAllChildren(el);
+          selection.collapseToEnd();
+        }, 0);
+      });
       el.addEventListener("keydown", (ev) => {
         if ((ev.ctrlKey || ev.metaKey) && ev.key === "s") {
           ev.preventDefault();
@@ -358,7 +375,10 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
           el.blur();
         }
       });
-      el.addEventListener("blur", () => this._saveInlineText(el));
+      el.addEventListener("blur", async () => {
+        await this._saveInlineText(el);
+        if (hasCircles(written()) && document.activeElement !== el) el.innerHTML = circledHTML(written());
+      });
       el.addEventListener("mousedown", (ev) => ev.stopPropagation());
     });
   }

@@ -4110,6 +4110,29 @@ input.ib-case-group-name {
   pointer-events: none;
 }
 
+.ib-writer .ib-writer-circle {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6 * var(--ib-writer-px, 1px));
+  width: auto;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: calc(5 * var(--ib-writer-px, 1px)) calc(10 * var(--ib-writer-px, 1px));
+  border: calc(1 * var(--ib-writer-px, 1px)) solid var(--ib-writer-accent, #fff);
+  border-radius: calc(20 * var(--ib-writer-px, 1px));
+  box-shadow: none;
+  background: #1a1c1e;
+  color: #fff;
+  font: calc(13 * var(--ib-writer-px, 1px)) / 1 var(--font-sans, sans-serif);
+  text-transform: none;
+  cursor: pointer;
+}
+
+.ib-writer .ib-writer-circle:hover {
+  background: #3a3934;
+}
+
 .ib-writer-warning {
   position: absolute;
   left: 0;
@@ -4120,6 +4143,26 @@ input.ib-case-group-name {
   color: #fff;
   font: calc(13 * var(--ib-writer-px, 1px)) / 1.35 var(--font-sans, sans-serif);
   text-align: center;
+}
+
+/* Circled words in the preview (circled-words.js): a pen line, or a neon tube in Sci-Fi */
+.ib-note-preview .preview-text:has(.ib-circled) {
+  padding: 0.5em 0.4em;      /* the text scrolls: room for a circle on its first and last line */
+  line-height: 1.9;
+}
+
+.ib-note-preview .ib-circled {
+  padding: 0 0.35em;
+  margin: 0 -0.2em;
+  border: 0.08em solid var(--ib-circle, #d3121f);
+  border-radius: 48% 52% 45% 55% / 60% 50% 55% 45%;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.ib-note-preview.ib-neon .ib-circled {
+  border-radius: 1em;
+  box-shadow: 0 0 0.35em var(--ib-circle), inset 0 0 0.25em var(--ib-circle);
 }
 
 /* Preview window: fonts added after the per-container rules above */

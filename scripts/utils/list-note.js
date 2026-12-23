@@ -1,5 +1,6 @@
 import { MODULE_ID, LIST_STYLES } from "../config.js";
 import { collaborativeUpdate } from "./socket-handler.js";
+import { plainText } from "./circled-words.js";
 
 /**
  * List notes (type "list"): a centred title, then one item per line of `flags.text`,
@@ -32,10 +33,10 @@ export function listStyleOf(flags) {
   return LIST_STYLES[flags?.listStyle] ? flags.listStyle : DEFAULT_LIST_STYLE;
 }
 
-/** A short, dot-free key for an item's text (djb2, base 36). */
+/** A short, dot-free key for an item's text (djb2, base 36). Circling a word keeps it. */
 export function itemKey(text) {
   let h = 5381;
-  const s = String(text).trim().toLowerCase();
+  const s = plainText(text).trim().toLowerCase();
   for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
   return `i${h.toString(36)}`;
 }
