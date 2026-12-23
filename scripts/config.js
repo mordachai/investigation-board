@@ -179,6 +179,8 @@ export const THEME_ASSETS = {
     },
     pinFolder: 'modules/investigation-board/assets/themes/scifi/pins',
     stampFolder: 'modules/investigation-board/assets/themes/scifi/stamps',
+    // Room under a fitted photo caption (share of the frame): clears "REC ARCHIVED"
+    captionInset: 0.105,
     // Amber fill with a thin magenta outline: reads like a neon sign on every holo
     // panel (the classic dark red disappears on them).
     stampTint: '#ffb000',

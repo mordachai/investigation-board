@@ -1,6 +1,7 @@
 import { MODULE_ID, FONTS, NOTE_TYPE_LABELS } from "../config.js";
 import { BOARD_LAYER, isBoardActive, boardNotes } from "../canvas/board.js";
 import { getActorDisplayName, getEffectiveScale, getActiveTheme, getDefaultInk } from "./helpers.js";
+import { FIT_TYPES, fitGeometry, fitSize } from "./text-fit.js";
 import { collaborativeCreate, collaborativeCreateMany, collaborativeUpdate } from "./socket-handler.js";
 import { getEntry, findEntryBySource } from "./case-files.js";
 
@@ -116,6 +117,12 @@ export function getNoteDimensions(noteType) {
  * @param {object} opts.flags - Contents of flags[MODULE_ID] (type, text, etc.)
  */
 function buildNoteCreateData({ x, y, width, height, fillColor, fillAlpha, flags }) {
+  // New text notes follow their text (see text-fit.js); `autoFit: false` keeps the size given
+  if (FIT_TYPES.includes(flags.type) && flags.autoFit !== false) {
+    flags = { ...flags, autoFit: true };
+    ({ x, width, height } = fitGeometry(flags, x, width));
+  }
+
   // Mirror text (or title, for document notes) into the top-level `name` field so the
   // note is identifiable by content in Foundry's Drawings sidebar list instead of
   // showing a raw ID. Handout/pin have no text field — fall back to the type label.
@@ -196,6 +203,8 @@ async function reframe(flags, frame, { x, y, width, height }, scale = 1) {
     changes.text = photoCaption(flags);
     changes.textColor = flags.textColor || getDefaultInk();
     changes.image = flags.image || "modules/investigation-board/assets/placeholder.webp";
+    changes.autoFit = flags.autoFit !== false;
+    if (changes.autoFit) Object.assign(size, fitSize({ ...flags, ...changes }, size.width));
   }
   return {
     x: x + ((width - size.width) * scale) / 2,
@@ -763,6 +772,7 @@ export async function importFolderAsNotes(folder) {
     }
 
     if (noteData) {
+      noteData.autoFit = false;   // the grid needs even sizes; long names shrink instead
       createDataArray.push(buildNoteCreateData({
         x, y, width, height,
         fillColor: type === "Playlist" ? "#000000" : "#ffffff",

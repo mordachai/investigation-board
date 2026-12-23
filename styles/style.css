@@ -1165,6 +1165,13 @@ body.investigation-board-mode .drawing:not([data-investigation-note='true']) {
   margin-bottom: 8px;
 }
 
+.ib-note-config-form .ib-auto-fit {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
 
 /* Sticky note tinting in preview */
 .sticky-paper-container {

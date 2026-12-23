@@ -1,6 +1,7 @@
 import { MODULE_ID, SOCKET_NAME, MODULE_FONTS } from "./config.js";
 import { registerBoardLayer } from "./canvas/board-layer.js";
 import { isBoardActive, boardNotes, getBoardLayer } from "./canvas/board.js";
+import { fitOnUpdate } from "./utils/text-fit.js";
 import { registerSettings } from "./settings.js";
 import { CustomDrawing } from "./canvas/custom-drawing.js";
 import { CustomDrawingSheet } from "./apps/drawing-sheet.js";
@@ -550,6 +551,7 @@ Hooks.on("preUpdateDrawing", (drawing, changes, options, userId) => {
 
   // If user is GM or has owner permission, allow normal update
   if (game.user.isGM || drawing.testUserPermission(game.user, "OWNER")) {
+    fitOnUpdate(drawing, changes, options);
     return true;
   }
 
@@ -606,7 +608,11 @@ Hooks.on("updateDrawing", async (drawing, changes, options, userId) => {
       const docW = drawing.shape.width;
       const docH = drawing.shape.height;
       // bgSprite covers sticky/photo/index; photoImageSprite covers handout/media
-      const sprite = placeable.bgSprite ?? placeable.photoImageSprite;
+      // (_artSize: what sticky/photo/index art was drawn at; a stretched plane's own
+      // width/height are in texture pixels)
+      const sprite = ["sticky", "photo", "index"].includes(noteData.type)
+        ? placeable._artSize
+        : placeable.bgSprite ?? placeable.photoImageSprite;
       if (sprite && (Math.abs(sprite.width - docW) > 5 || Math.abs(sprite.height - docH) > 5)) {
         needsRefresh = true;
       }

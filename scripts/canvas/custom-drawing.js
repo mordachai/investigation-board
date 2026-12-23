@@ -3,6 +3,7 @@ import { listItems, listStyleOf, toggleListItem, setListItemVisibility } from ".
 import { isBoardActive, getBoardLayer } from "./board.js";
 import { collaborativeUpdate, collaborativeDelete, socket, activeGlobalSounds, activeVideoBroadcasts } from "../utils/socket-handler.js";
 import { truncateText, resolvePinImage, getAvailablePinFiles, pickPinFileForDrawing, resolveStampImage, getAvailableStampFiles, getActiveTheme, resolveInk, openDocument, mediaModeOf } from "../utils/helpers.js";
+import { hasFitLayout, layoutText, polaroidHeight, stretchArt } from "../utils/text-fit.js";
 import { NotePreviewer } from "../apps/note-previewer.js";
 import { getEntry, canAddNote, addNotes, similarEntries, attachNotes } from "../utils/case-files.js";
 import { VideoPlayer } from "../apps/video-player.js";
@@ -1337,7 +1338,10 @@ export class CustomDrawing extends Drawing {
     // A note whose type changed in place (the photo ↔ handout frame swap) rebuilds its
     // sprites from scratch: each layout reuses whatever sprites it finds, so leftovers
     // would keep the old layout's shadow and stacking (a polaroid drawn over its photo).
-    if (this._ibLayoutType && this._ibLayoutType !== noteData.type) {
+    // Same when a note starts following its text: its art becomes a stretchable plane.
+    const fitted = hasFitLayout(noteData);
+    const layoutType = noteData.type + (fitted ? ":fit" : "");
+    if (this._ibLayoutType && this._ibLayoutType !== layoutType) {
       for (const key of ["bgShadow", "bgSprite", "photoImageSprite", "photoMask", "noteText", "stampSprite"]) {
         const sprite = this[key];
         if (!sprite) continue;
@@ -1346,7 +1350,7 @@ export class CustomDrawing extends Drawing {
         this[key] = null;
       }
     }
-    this._ibLayoutType = noteData.type;
+    this._ibLayoutType = layoutType;
 
     // Destroy document-only sprites when the note is no longer a document note
     if (noteData.type !== "document") {
@@ -1796,15 +1800,24 @@ export class CustomDrawing extends Drawing {
     const bgImage = isPhoto ? themeBackgrounds.photo
                   : isIndex ? themeBackgrounds.index
                   : themeBackgrounds.sticky;
-    
+
+    const newArt = () => fitted ? new PIXI.NineSlicePlane(PIXI.Texture.EMPTY) : new PIXI.Sprite();
+    const sizeArt = (art, texture) => {
+      if (fitted) return stretchArt(art, texture, noteData.type, width, height);
+      art.texture = texture;
+      art.width = width;
+      art.height = height;
+    };
+    this._artSize = { width, height };   // updateDrawing compares it with the document's
+
     if (!this.bgSprite) {
-      this.bgSprite = new PIXI.Sprite();
+      this.bgSprite = newArt();
       this.shape.addChild(this.bgSprite);
     }
 
     // --- Background Shadow ---
     if (!this.bgShadow) {
-      this.bgShadow = new PIXI.Sprite();
+      this.bgShadow = newArt();
       this.shape.addChildAt(this.bgShadow, 0); // Behind the background
     }
     
@@ -1813,9 +1826,7 @@ export class CustomDrawing extends Drawing {
       if (texture) {
         // Update shadow
         if (this.bgShadow && !this.bgShadow.destroyed) {
-          this.bgShadow.texture = texture;
-          this.bgShadow.width = width;
-          this.bgShadow.height = height;
+          sizeArt(this.bgShadow, texture);
           try { this.bgShadow.tint = 0x000000; } catch(e) {}
           this.bgShadow.alpha = 0.4;
           this.bgShadow.position.set(6, 6);
@@ -1823,9 +1834,7 @@ export class CustomDrawing extends Drawing {
         }
 
         if (this.bgSprite && !this.bgSprite.destroyed) {
-          this.bgSprite.texture = texture;
-          this.bgSprite.width = width;
-          this.bgSprite.height = height;
+          sizeArt(this.bgSprite, texture);
 
           // Apply tint for sticky notes
           if (noteData.type === "sticky") {
@@ -1860,11 +1869,13 @@ export class CustomDrawing extends Drawing {
         if (texture && this.photoImageSprite && !this.photoImageSprite.destroyed) {
           this.photoImageSprite.texture = texture;
           
-          // Calculate available frame space inside the polaroid
+          // Calculate available frame space inside the polaroid (a long caption adds
+          // strip below it, which doesn't count)
+          const photoHeight = fitted ? polaroidHeight(noteData, width, height) : height;
           const widthOffset = width * 0.13333;
-          const heightOffset = height * 0.30246;
+          const heightOffset = photoHeight * 0.30246;
           const frameWidth = width - widthOffset;
-          const frameHeight = height - heightOffset;
+          const frameHeight = photoHeight - heightOffset;
 
           // Use center-top positioning logic
           const textureRatio = texture.width / texture.height;
@@ -1920,7 +1931,20 @@ export class CustomDrawing extends Drawing {
     // --- Pin Handling (managed by updatePins, just load texture here) ---
     await this._loadPinTexture(noteData);
 
-    // Default text layout.
+    if (fitted) {
+      const layout = layoutText(noteData, width, height);
+      if (!this.noteText || this.noteText.destroyed) {
+        this.noteText = new PIXI.Text(layout.text, layout.style);
+        this.shape.addChild(this.noteText);
+      }
+      this.noteText.style = layout.style;
+      this.noteText.text = layout.text;
+      this.noteText.anchor.set(0.5);
+      this.noteText.position.set(layout.x, layout.y);
+      return this._loadStampTexture(noteData);
+    }
+
+    // Default text layout (notes from before "Fit to text").
     // Font size is anchored to the settings-based note width, NOT the document shape width.
     // This means scaling the note frame (via the scale handle) gives more text area without
     // changing the character size — the user controls size explicitly via the edit panel.

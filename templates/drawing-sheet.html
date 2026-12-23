@@ -155,6 +155,10 @@
       <label for="text">Note Text:</label>
       <textarea name="text" rows="4" placeholder="Enter note text...">{{text}}</textarea>
     </div>
+    <label class="ib-auto-fit">
+      <input type="checkbox" name="autoFit" {{#if autoFit}}checked{{/if}} />
+      Fit note to text
+    </label>
 
     <hr class="ib-section-divider">
 
