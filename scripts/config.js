@@ -146,6 +146,9 @@ export const THEME_ASSETS = {
       index: 'modules/investigation-board/assets/note_index.webp',
     },
     docBackgrounds: DOC_BACKGROUNDS,
+    // On-board editor (note-writer.js): the photo's caption strip, and the sheet's outline
+    captionPaper: '#dadada',
+    writerAccent: '#ffffff',
     pinFolder: DEFAULT_PIN_FOLDER,
     stampFolder: DEFAULT_STAMP_FOLDER,
     stampTint: DEFAULT_STAMP_TINT,
@@ -179,6 +182,9 @@ export const THEME_ASSETS = {
     },
     pinFolder: 'modules/investigation-board/assets/themes/scifi/pins',
     stampFolder: 'modules/investigation-board/assets/themes/scifi/stamps',
+    // On-board editor (note-writer.js): the photo's caption strip, and the sheet's outline
+    captionPaper: '#0a1317',
+    writerAccent: '#39e6ff',
     // Room under a fitted photo caption (share of the frame): clears "REC ARCHIVED"
     captionInset: 0.105,
     // Amber fill with a thin magenta outline: reads like a neon sign on every holo

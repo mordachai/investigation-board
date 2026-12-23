@@ -4,6 +4,7 @@ import { isBoardActive, getBoardLayer } from "./board.js";
 import { collaborativeUpdate, collaborativeDelete, socket, activeGlobalSounds, activeVideoBroadcasts } from "../utils/socket-handler.js";
 import { truncateText, resolvePinImage, getAvailablePinFiles, pickPinFileForDrawing, resolveStampImage, getAvailableStampFiles, getActiveTheme, resolveInk, openDocument, mediaModeOf } from "../utils/helpers.js";
 import { hasFitLayout, layoutText, polaroidHeight, stretchArt } from "../utils/text-fit.js";
+import { afterPress, canWriteOn, writeOnNote } from "./note-writer.js";
 import { NotePreviewer } from "../apps/note-previewer.js";
 import { getEntry, canAddNote, addNotes, similarEntries, attachNotes } from "../utils/case-files.js";
 import { VideoPlayer } from "../apps/video-player.js";
@@ -363,7 +364,9 @@ export class CustomDrawing extends Drawing {
   }
 
   /**
-   * Override double-click to open the larger preview instead of the edit sheet.
+   * Double-click writes on a note with text of its own (note-writer.js), and opens the
+   * others: the player for a video, the preview for the rest. The text notes' preview is
+   * in the context menu (View).
    */
   _onClickLeft2(event) {
     // A double-click on a list item doesn't tick it (see _onUnclickLeft)
@@ -371,8 +374,10 @@ export class CustomDrawing extends Drawing {
     this._listToggleTimer = null;
     this._listSuppressUntil = Date.now() + 400;
     const noteData = this.document.flags?.[MODULE_ID];
+    if (noteData?.type) event.stopPropagation();   // or the board sees a double-click too
     if (noteData?.type === "pin") return;
     if (noteData?.type) {
+      if (canWriteOn(noteData)) return afterPress(() => writeOnNote(this));
       // Route video media notes to VideoPlayer, everything else to NotePreviewer
       if (noteData.type === "media" && mediaModeOf(noteData) === "video" && noteData.videoPath) {
         new VideoPlayer(this.document).render(true);

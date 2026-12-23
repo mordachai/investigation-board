@@ -3,6 +3,7 @@ import { BOARD_LAYER, getBoardLayer } from "./board.js";
 import { resetPinConnectionState, clearConnectionNumbers, requestGlobalRedraw } from "./connection-manager.js";
 import { collaborativeCreateMany, collaborativeDelete } from "../utils/socket-handler.js";
 import { createNote, openNoteFilePicker } from "../utils/creation-utils.js";
+import { finishWriting } from "./note-writer.js";
 import { BatchEditDialog } from "../apps/batch-edit-dialog.js";
 import { CaseFiles } from "../apps/case-files.js";
 
@@ -124,6 +125,7 @@ export class BoardLayer extends DrawingsLayer {
 
   /** @override */
   _deactivate() {
+    finishWriting();
     super._deactivate();
     resetPinConnectionState();
     clearConnectionNumbers();
