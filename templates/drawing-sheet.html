@@ -43,16 +43,9 @@
       <div class="font-select-group">
         <label for="font">Font:</label>
         <select name="font">
-          <option value="Rock Salt"            {{#if (eq font "Rock Salt")}}selected{{/if}}>Rock Salt</option>
-          <option value="Caveat"               {{#if (eq font "Caveat")}}selected{{/if}}>Caveat</option>
-          <option value="Courier New"          {{#if (eq font "Courier New")}}selected{{/if}}>Courier New</option>
-          <option value="Times New Roman"      {{#if (eq font "Times New Roman")}}selected{{/if}}>Times New Roman</option>
-          <option value="Signika"              {{#if (eq font "Signika")}}selected{{/if}}>Signika</option>
-          <option value="Arial"                {{#if (eq font "Arial")}}selected{{/if}}>Arial</option>
-          <option value="Typewriter Condensed" {{#if (eq font "Typewriter Condensed")}}selected{{/if}}>Typewriter Condensed</option>
-          <option value="IB Special Elite"     {{#if (eq font "IB Special Elite")}}selected{{/if}}>Special Elite</option>
-          <option value="Orbitron"             {{#if (eq font "Orbitron")}}selected{{/if}}>Orbitron</option>
-          <option value="Share Tech Mono"      {{#if (eq font "Share Tech Mono")}}selected{{/if}}>Share Tech Mono</option>
+          {{#each fontChoices}}
+            <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+          {{/each}}
         </select>
       </div>
       <div class="font-size-group">
@@ -132,16 +125,9 @@
       <div class="font-select-group">
         <label for="font">Font:</label>
         <select name="font">
-          <option value="Rock Salt"            {{#if (eq font "Rock Salt")}}selected{{/if}}>Rock Salt</option>
-          <option value="Caveat"               {{#if (eq font "Caveat")}}selected{{/if}}>Caveat</option>
-          <option value="Courier New"          {{#if (eq font "Courier New")}}selected{{/if}}>Courier New</option>
-          <option value="Times New Roman"      {{#if (eq font "Times New Roman")}}selected{{/if}}>Times New Roman</option>
-          <option value="Signika"              {{#if (eq font "Signika")}}selected{{/if}}>Signika</option>
-          <option value="Arial"                {{#if (eq font "Arial")}}selected{{/if}}>Arial</option>
-          <option value="Typewriter Condensed" {{#if (eq font "Typewriter Condensed")}}selected{{/if}}>Typewriter Condensed</option>
-          <option value="IB Special Elite"     {{#if (eq font "IB Special Elite")}}selected{{/if}}>Special Elite</option>
-          <option value="Orbitron"             {{#if (eq font "Orbitron")}}selected{{/if}}>Orbitron</option>
-          <option value="Share Tech Mono"      {{#if (eq font "Share Tech Mono")}}selected{{/if}}>Share Tech Mono</option>
+          {{#each fontChoices}}
+            <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+          {{/each}}
         </select>
       </div>
       <div class="font-size-group">
@@ -210,16 +196,9 @@
       <div class="font-select-group">
         <label for="font">Font:</label>
         <select name="font">
-          <option value="Rock Salt"            {{#if (eq font "Rock Salt")}}selected{{/if}}>Rock Salt</option>
-          <option value="Caveat"               {{#if (eq font "Caveat")}}selected{{/if}}>Caveat</option>
-          <option value="Courier New"          {{#if (eq font "Courier New")}}selected{{/if}}>Courier New</option>
-          <option value="Times New Roman"      {{#if (eq font "Times New Roman")}}selected{{/if}}>Times New Roman</option>
-          <option value="Signika"              {{#if (eq font "Signika")}}selected{{/if}}>Signika</option>
-          <option value="Arial"                {{#if (eq font "Arial")}}selected{{/if}}>Arial</option>
-          <option value="Typewriter Condensed" {{#if (eq font "Typewriter Condensed")}}selected{{/if}}>Typewriter Condensed</option>
-          <option value="IB Special Elite"     {{#if (eq font "IB Special Elite")}}selected{{/if}}>Special Elite</option>
-          <option value="Orbitron"             {{#if (eq font "Orbitron")}}selected{{/if}}>Orbitron</option>
-          <option value="Share Tech Mono"      {{#if (eq font "Share Tech Mono")}}selected{{/if}}>Share Tech Mono</option>
+          {{#each fontChoices}}
+            <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+          {{/each}}
         </select>
       </div>
       <div class="font-size-group">
@@ -350,16 +329,9 @@
         <div class="font-select-group">
           <label>Font:</label>
           <select name="font">
-            <option value="Rock Salt"            {{#if (eq font "Rock Salt")}}selected{{/if}}>Rock Salt</option>
-            <option value="Caveat"               {{#if (eq font "Caveat")}}selected{{/if}}>Caveat</option>
-            <option value="Courier New"          {{#if (eq font "Courier New")}}selected{{/if}}>Courier New</option>
-            <option value="Times New Roman"      {{#if (eq font "Times New Roman")}}selected{{/if}}>Times New Roman</option>
-            <option value="Signika"              {{#if (eq font "Signika")}}selected{{/if}}>Signika</option>
-            <option value="Arial"                {{#if (eq font "Arial")}}selected{{/if}}>Arial</option>
-            <option value="Typewriter Condensed" {{#if (eq font "Typewriter Condensed")}}selected{{/if}}>Typewriter Condensed</option>
-            <option value="IB Special Elite"     {{#if (eq font "IB Special Elite")}}selected{{/if}}>Special Elite</option>
-            <option value="Orbitron"             {{#if (eq font "Orbitron")}}selected{{/if}}>Orbitron</option>
-            <option value="Share Tech Mono"      {{#if (eq font "Share Tech Mono")}}selected{{/if}}>Share Tech Mono</option>
+            {{#each fontChoices}}
+              <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+            {{/each}}
           </select>
         </div>
         <div class="font-size-group">

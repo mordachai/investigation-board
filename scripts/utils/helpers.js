@@ -46,6 +46,21 @@ export function getActiveTheme() {
   return THEME_ASSETS[key] || THEME_ASSETS[DEFAULT_BOARD_THEME];
 }
 
+/**
+ * Options for a font <select>: the fonts of the board theme plus the plain ones. `current`
+ * is always listed, so a note keeps a font that belongs to the other theme.
+ * @param {string} current
+ * @param {string} [themeKey]  Defaults to the active theme
+ * @returns {{value: string, label: string, selected: boolean}[]}
+ */
+export function fontChoices(current, themeKey = game.settings.get(MODULE_ID, "boardTheme") || DEFAULT_BOARD_THEME) {
+  const choices = FONTS
+    .filter(f => !f.theme || f.theme === themeKey || f.name === current)
+    .map(f => ({ value: f.name, label: f.label ?? f.name, selected: f.name === current }));
+  if (current && !choices.some(c => c.selected)) choices.unshift({ value: current, label: current, selected: true });
+  return choices;
+}
+
 const isThemeInk = (theme, color) =>
   typeof color === "string" && Object.values(theme.inkColors).some(c => c.toLowerCase() === color.toLowerCase());
 

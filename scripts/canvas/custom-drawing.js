@@ -1,4 +1,4 @@
-import { MODULE_ID, SOCKET_NAME, VIDEO_EXTENSIONS, DEFAULT_STAMP_TINT, FONTS, DOC_BACKGROUNDS } from "../config.js";
+import { MODULE_ID, SOCKET_NAME, VIDEO_EXTENSIONS, DEFAULT_STAMP_TINT, FONTS, DOC_BACKGROUNDS, fontBoostOf } from "../config.js";
 import { listItems, listStyleOf, toggleListItem, setListItemVisibility } from "../utils/list-note.js";
 import { isBoardActive, getBoardLayer } from "./board.js";
 import { collaborativeUpdate, collaborativeDelete, socket, activeGlobalSounds, activeVideoBroadcasts } from "../utils/socket-handler.js";
@@ -1456,7 +1456,7 @@ export class CustomDrawing extends Drawing {
         const font = noteData.font || game.settings.get(MODULE_ID, "font");
         const defaultFontSize = isVideoDisplay ? 25 : 18;
         const baseFontSize = noteData.fontSize ?? defaultFontSize;
-        const fontBoost = font === "Caveat" ? 1.6 : 1.0;
+        const fontBoost = fontBoostOf(font);
         const fontSize = (drawingWidth / 400) * baseFontSize * fontBoost;
 
         // Label geometry: VHS label is wider and sits higher than a cassette label
@@ -1933,7 +1933,7 @@ export class CustomDrawing extends Drawing {
     const font = noteData.font || game.settings.get(MODULE_ID, "font");
     const defaultFontSize = isIndex ? 9 : game.settings.get(MODULE_ID, "baseFontSize");
     const baseFontSize = noteData.fontSize || defaultFontSize;
-    const fontBoost = font === "Caveat" ? 1.6 : 1.0;
+    const fontBoost = fontBoostOf(font);
     const fontSize = (settingsWidth / 200) * baseFontSize * fontBoost;
     const textStyle = new PIXI.TextStyle({
       fontFamily: font,
@@ -2038,7 +2038,7 @@ export class CustomDrawing extends Drawing {
     // Same size scale as index cards: anchored to the index width setting, not the
     // note's own width, so scaling the note gives room without changing the text size.
     const refW = game.settings.get(MODULE_ID, "indexNoteWidth") || 600;
-    const fontBoost = font === "Caveat" ? 1.6 : 1.0;
+    const fontBoost = fontBoostOf(font);
     const nominal = (refW / 200) * (noteData.fontSize || 9) * fontBoost;
 
     const marginX = Math.round(W * 0.05);

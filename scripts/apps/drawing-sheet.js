@@ -7,7 +7,7 @@ import {
   LIST_STYLES,
 } from '../config.js';
 import { listStyleOf, pruneDone, playerListText, mergeHiddenLines, gameTimeLabel } from '../utils/list-note.js';
-import { getAvailablePinFiles, getActiveTheme, resolveInk, mediaModeOf, tapeEffectOn } from '../utils/helpers.js';
+import { getAvailablePinFiles, getActiveTheme, resolveInk, fontChoices, mediaModeOf, tapeEffectOn } from '../utils/helpers.js';
 import { collaborativeUpdate } from '../utils/socket-handler.js';
 import { getBoardLayer } from '../canvas/board.js';
 import { applyTapeEffectToSound } from '../utils/audio-utils.js';
@@ -102,6 +102,7 @@ export class CustomDrawingSheet extends DrawingConfig {
     context.linkedObject = customData.linkedObject;
     context.connections = customData.connections;
     context.font = customData.font;
+    context.fontChoices = fontChoices(customData.font);
     context.fontSize = customData.fontSize;
     context.audioEffectEnabled = customData.audioEffectEnabled;
     context.tint = customData.tint;

@@ -1,4 +1,4 @@
-import { MODULE_ID, SOCKET_NAME, DOC_BACKGROUNDS } from "../config.js";
+import { MODULE_ID, SOCKET_NAME, DOC_BACKGROUNDS, fontBoostOf } from "../config.js";
 import { listItems, listStyleOf, toggleListItem, setListItemVisibility, nextListVisibility } from "../utils/list-note.js";
 import { socket, activeGlobalSounds, collaborativeUpdate } from "../utils/socket-handler.js";
 import { applyTapeEffectToElement, applyTapeEffectToSound } from "../utils/audio-utils.js";
@@ -71,7 +71,7 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
     const isGlobalActive = !!(audioPath && activeGlobalSounds.has(audioPath) && activeGlobalSounds.get(audioPath).playing);
     this.globalSoundActive = isGlobalActive;
 
-    const fontBoost = font === "Caveat" ? 1.25 : 1.0;
+    const fontBoost = 1 + (fontBoostOf(font) - 1) * 0.42;   // the preview needs less
 
     // Media label text — same mode detection as the canvas renderer
     const isVideoDisplay = mediaModeOf(noteData) === 'video';
