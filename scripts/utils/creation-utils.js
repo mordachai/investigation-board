@@ -164,7 +164,7 @@ function otherFrame(type) {
 }
 
 /** Handout size for an image: its natural size, capped at 500px on the long side. */
-async function handoutSize(image) {
+export async function handoutSize(image) {
   try {
     const texture = await PIXI.Assets.load(image);
     if (texture?.width && texture?.height) {

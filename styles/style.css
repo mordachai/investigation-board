@@ -3906,6 +3906,130 @@ input.ib-case-group-name {
   width: 2em;
 }
 
+/* Quick actions over the selected note (note-bar.js) */
+.ib-note-bar {
+  --bar-bg: #1a1c1e;
+  --bar-edge: #4b4a44;
+  --bar-ink: #f0f0e0;
+  --bar-accent: #ff8a3d;
+  --bar-hover: #3a3934;
+  position: fixed;
+  z-index: 54;          /* over the canvas, under Foundry's interface and windows */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font: 13px/1 var(--font-sans, sans-serif);
+  color: var(--bar-ink);
+  user-select: none;
+}
+
+.ib-note-bar[hidden],
+.ib-note-bar-colors[hidden] {
+  display: none;
+}
+
+.ib-note-bar.is-below {
+  flex-direction: column-reverse;     /* the buttons stay next to the note */
+}
+
+.ib-note-bar[data-theme="scifi"] {
+  --bar-bg: #071118;
+  --bar-edge: #1f7f90;
+  --bar-ink: #d6f8ff;
+  --bar-accent: #39e6ff;
+  --bar-hover: #10303a;
+}
+
+.ib-note-bar-actions,
+.ib-note-bar-colors {
+  background: var(--bar-bg);
+  border: 1px solid var(--bar-edge);
+  border-radius: 6px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+}
+
+.ib-note-bar[data-theme="scifi"] > div {
+  border-radius: 0;
+  box-shadow: 0 0 10px rgba(57, 230, 255, 0.35);
+}
+
+.ib-note-bar-actions {
+  display: flex;
+  padding: 3px;
+}
+
+.ib-note-bar button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  box-shadow: none;
+  background: none;
+  color: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ib-note-bar button i {
+  margin: 0;
+  color: inherit;
+}
+
+.ib-note-bar-actions button:hover {
+  background: var(--bar-hover);
+  color: var(--bar-accent);
+}
+
+.ib-note-bar-actions button.is-on,
+.ib-note-bar.is-open .ib-note-bar-actions button:first-child {
+  color: var(--bar-accent);
+}
+
+.ib-note-bar button:focus-visible {
+  outline: 2px solid var(--bar-accent);
+  outline-offset: -2px;
+}
+
+.ib-note-bar-colors {
+  padding: 5px 8px;
+}
+
+.ib-note-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ib-note-bar-row > span {
+  width: 2.6em;
+}
+
+.ib-note-bar button.ib-note-bar-swatch {
+  width: 28px;
+  height: 28px;
+}
+
+.ib-note-bar-swatch::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ib-swatch);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.45);     /* black ink on the dark bar */
+}
+
+.ib-note-bar-swatch[aria-pressed="true"]::before {
+  box-shadow: 0 0 0 2px var(--bar-bg), 0 0 0 4px var(--bar-accent);
+}
+
 /* Writing directly on a note (note-writer.js). Sizes are in scene units, scaled by a
    transform; --ib-writer-px is one screen pixel. The art fills the sheet behind the text,
    multiplied by the note's colour like its sprite on the canvas. */

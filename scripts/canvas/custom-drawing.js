@@ -439,7 +439,8 @@ export class CustomDrawing extends Drawing {
     const y = originalEvent.clientY ?? 0;
 
     // Convert right-click screen position → note-local offset (for stamp placement)
-    const worldPos = canvas.canvasCoordinatesFromClient({ x, y });
+    // (the note bar's More button gives the centre instead)
+    const worldPos = event.noteCenter ?? canvas.canvasCoordinatesFromClient({ x, y });
     const noteW = this.document.shape.width || 200;
     const noteH = this.document.shape.height || 200;
     const noteRot = (this.document.rotation ?? 0) * (Math.PI / 180);

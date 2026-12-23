@@ -24,12 +24,16 @@ let open = null;
 /** Save and close the open sheet, if any. */
 export const finishWriting = () => open?.close({ save: true });
 
+/** Is a note being written on? */
+export const isWriting = () => open !== null;
+
 /** @param {CustomDrawing} note */
 export function writeOnNote(note, { isNew = false } = {}) {
   if (!note || note.destroyed || !canWriteOn(note.document.flags[MODULE_ID])) return;
   if (open?.doc === note.document) return open.field.focus();
   finishWriting();
   open = new NoteWriter(note.document, isNew);
+  Hooks.callAll("investigationBoard.mode");
 }
 
 /**
@@ -250,6 +254,7 @@ class NoteWriter {
     Hooks.off("canvasPan", this.panHook);
     this.sheet.remove();
     this.#hideNote(false);
+    Hooks.callAll("investigationBoard.mode");
 
     const { doc } = this;
     const scene = doc.parent;
