@@ -1,8 +1,8 @@
 import { MODULE_ID } from "../config.js";
 import { BOARD_LAYER, getBoardLayer } from "./board.js";
-import { resetPinConnectionState, clearConnectionNumbers, requestGlobalRedraw } from "./connection-manager.js";
+import { isInConnectionMode, resetPinConnectionState, clearConnectionNumbers, requestGlobalRedraw } from "./connection-manager.js";
 import { collaborativeCreateMany, collaborativeDelete } from "../utils/socket-handler.js";
-import { createNote, openNoteFilePicker } from "../utils/creation-utils.js";
+import { createNote, getNoteDimensions, openNoteFilePicker } from "../utils/creation-utils.js";
 import { finishWriting } from "./note-writer.js";
 import { BatchEditDialog } from "../apps/batch-edit-dialog.js";
 import { CaseFiles } from "../apps/case-files.js";
@@ -130,6 +130,29 @@ export class BoardLayer extends DrawingsLayer {
     resetPinConnectionState();
     clearConnectionNumbers();
     document.body.classList.remove("investigation-board-mode");
+  }
+
+  /**
+   * Double-click on the bare board: a sticky note pinned there, ready to write on
+   * (note-writer.js). A double-click on a note is handled by the note.
+   * @override
+   */
+  _onClickLeft2(event) {
+    if (game.activeTool !== "select" || isInConnectionMode()) return super._onClickLeft2(event);
+    const { x, y } = event.interactionData.origin;
+    // Locked notes let clicks through to the board
+    const onNote = this.placeables.some(({ visible, document: { x: left, y: top, shape } }) => visible
+      && x >= left && x <= left + shape.width && y >= top && y <= top + shape.height);
+    if (onNote) return;
+    if (game.paused && !game.user.isGM) {
+      ui.notifications.warn("GAME.PausedWarning", { localize: true });
+      return;
+    }
+    createNote("sticky", {
+      x: Math.round(x - getNoteDimensions("sticky").width / 2),
+      y: Math.round(y - 23),      // where the pin is (see CustomDrawing#_getPinPosition)
+      write: true
+    });
   }
 
   /** There is no "clear" tool; deleting every note at once isn't offered. */

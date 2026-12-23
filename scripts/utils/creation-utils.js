@@ -253,7 +253,12 @@ export async function swapNoteFrame(drawingDoc) {
   await collaborativeUpdate(drawingDoc.id, update, drawingDoc.parent?.id);
 }
 
-export async function createNote(noteType, { x = null, y = null, mediaMode = "audio" } = {}) {
+/**
+ * Creates a note of a type, at the view centre unless given a place.
+ * @param {boolean} [options.write]  Starts empty, its creator writing on it instead of in the
+ *                                   edit dialog (note-writer.js)
+ */
+export async function createNote(noteType, { x = null, y = null, mediaMode = "audio", write = false } = {}) {
   const scene = canvas.scene;
   if (!scene) {
     console.error("Cannot create note: No active scene.");
@@ -288,7 +293,7 @@ export async function createNote(noteType, { x = null, y = null, mediaMode = "au
   }
 
   // Get default text from settings (fallback if missing)
-  const defaultText = ["handout", "pin", "document", "list"].includes(noteType)
+  const defaultText = write || ["handout", "pin", "document", "list"].includes(noteType)
                     ? ""
                     : (game.settings.get(MODULE_ID, `${isVideo ? "video" : noteType}NoteDefaultText`) || "Notes");
 
@@ -352,8 +357,7 @@ export async function createNote(noteType, { x = null, y = null, mediaMode = "au
       linkedObject: "",
       ...extraFlags
     },
-  }), { skipAutoOpen: noteType === "pin" });
-
+  }), { skipAutoOpen: write || noteType === "pin", ibWrite: write });
 
   // Make sure the select tool is active so the user can immediately move the note
   if (isBoardActive() && game.activeTool !== "select") {
