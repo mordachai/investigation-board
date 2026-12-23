@@ -1,6 +1,6 @@
 import { MODULE_ID, NOTE_TYPE_LABELS, DOC_BACKGROUNDS, fontBoostOf } from "../config.js";
 import { getActiveTheme, resolveInk, resolvePinImage } from "../utils/helpers.js";
-import { fitSize, textMargins, textStyleOf, polaroidHeight } from "../utils/text-fit.js";
+import { fitSize, textMargins, textStyleOf, wordSafeSize, polaroidHeight } from "../utils/text-fit.js";
 import { playerListText, mergeHiddenLines, pruneDone } from "../utils/list-note.js";
 import { collaborativeUpdate, collaborativeDelete } from "../utils/socket-handler.js";
 import { boardNotes, getBoardLayer, isBoardActive } from "./board.js";
@@ -162,8 +162,9 @@ class NoteWriter {
     }
     else {
       if (flags.autoFit === true) ({ width, height } = fitSize(flags, width));
-      ({ font, fontSize } = textStyleOf(flags));
       ({ side, top, bottom } = textMargins(flags, width, height));
+      font = textStyleOf(flags).font;
+      fontSize = wordSafeSize(flags, width - 2 * side);
       art = theme.noteBackgrounds[this.type];
       if (this.type === "sticky") tint = flags.tint || "#ffffff";
       if (this.type === "photo") {

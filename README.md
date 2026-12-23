@@ -64,7 +64,7 @@
 
 ### Lists and timelines
 
-A List note holds one item per line. Click an item on the board to tick it off for everyone; double-click the note for a larger view. Pick a style in the note's edit window: **Bullets**, **Boxes**, **Numbered** or **Timeline**.
+A List note holds one item per line. Click an item on the board to tick it off for everyone; double-click the note to write on it, or right-click → **View** for a larger view. Pick a style in the note's edit window: **Bullets**, **Boxes**, **Numbered** or **Timeline**.
 
 **Timeline.** Write one event per line, date first:
 

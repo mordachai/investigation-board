@@ -1,4 +1,4 @@
-import { MODULE_ID, fontBoostOf } from "../config.js";
+import { MODULE_ID, DEFAULT_CONNECTION_LINE_STYLE, fontBoostOf } from "../config.js";
 import { getActiveTheme, resolveInk } from "./helpers.js";
 
 /**
@@ -55,6 +55,16 @@ function measure(flags, text, fontSize, wrapWidth, breakWords = true) {
   return { style, metrics: PIXI.TextMetrics.measureText(text || " ", style) };
 }
 
+/**
+ * Text size for a given line width: a word slightly too long for the line makes the whole
+ * text a bit smaller rather than being broken in two.
+ */
+export function wordSafeSize(flags, wrapWidth) {
+  const { fontSize } = textStyleOf(flags);
+  const { maxLineWidth } = measure(flags, flags.text, fontSize, wrapWidth, false).metrics;
+  return maxLineWidth <= wrapWidth ? fontSize : fontSize * Math.max(0.7, (wrapWidth / maxLineWidth) * 0.99);
+}
+
 /** Height of the polaroid itself; what a note has beyond it is extra caption strip. */
 export function polaroidHeight(flags, width, height) {
   return flags.autoFit === true ? Math.min(height, Math.round(width / PHOTO_ASPECT)) : height;
@@ -71,7 +81,9 @@ export function textMargins(flags, width, height) {
     return { side: 40 * unit, top: Math.max(46, 72 * unit), bottom: 36 * unit };
   }
   const unit = baseWidth("sticky") / 200;
-  return { side: 20 * unit, top: Math.max(46, 22 * unit), bottom: 20 * unit };   // top: clear of the pin
+  // Clear of the pin at the top, which the circuit style doesn't have
+  const pinned = (setting("connectionLineStyle") || DEFAULT_CONNECTION_LINE_STYLE) !== "circuit";
+  return { side: 20 * unit, top: pinned ? Math.max(46, 22 * unit) : 20 * unit, bottom: 20 * unit };
 }
 
 /* -------------------------------------------- */
@@ -98,7 +110,7 @@ function fitSticky(flags) {
 function fitPhoto(flags, width) {
   const natural = Math.round(width / PHOTO_ASPECT);
   const { side, top, bottom } = textMargins({ ...flags, autoFit: true }, width, natural);
-  const { metrics } = measure(flags, flags.text, textStyleOf(flags).fontSize, width - 2 * side);
+  const { metrics } = measure(flags, flags.text, wordSafeSize(flags, width - 2 * side), width - 2 * side);
   // One line fits an ordinary polaroid, unless the theme's art has a label down there
   const roomy = metrics.lines.length === 1 && !getActiveTheme().captionInset;
   const extra = roomy ? 0 : metrics.height - (natural - top - bottom);
@@ -107,7 +119,7 @@ function fitPhoto(flags, width) {
 
 function fitIndex(flags, width) {
   const { side, top, bottom } = textMargins(flags, width);
-  const { metrics } = measure(flags, flags.text, textStyleOf(flags).fontSize, width - 2 * side);
+  const { metrics } = measure(flags, flags.text, wordSafeSize(flags, width - 2 * side), width - 2 * side);
   return { width, height: Math.clamp(top + metrics.height + bottom, width * 0.35, width * 2) };
 }
 
@@ -140,8 +152,8 @@ export function fitGeometry(flags, x, width) {
 export function layoutText(flags, width, height) {
   const { side, top, bottom } = textMargins(flags, width, height);
   const room = Math.max(10, height - top - bottom);
-  const full = textStyleOf(flags).fontSize;
   const wrap = width - 2 * side;
+  const full = wordSafeSize(flags, wrap);
   let text = flags.text || "";
 
   let size = full;
