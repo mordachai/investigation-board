@@ -8,7 +8,7 @@ import { afterPress, canWriteOn, writeOnNote } from "./note-writer.js";
 import { NotePreviewer } from "../apps/note-previewer.js";
 import { getEntry, canAddNote, addNotes, similarEntries, attachNotes } from "../utils/case-files.js";
 import { VideoPlayer } from "../apps/video-player.js";
-import { drawAllConnectionLines, beginConnectionFrom, finishConnectionOn, isInConnectionMode, resetPinConnectionState, updateIncomingConnections, isBoardHidden, isInheritedHidden, isUnderVeil } from "./connection-manager.js";
+import { drawAllConnectionLines, beginConnectionFrom, finishConnectionOn, isInConnectionMode, resetPinConnectionState, updateIncomingConnections, isBoardHidden, isInheritedHidden, isUnderVeil, followNote, requestGlobalRedraw } from "./connection-manager.js";
 
 // v13 namespaced imports
 const Drawing = foundry.canvas.placeables.Drawing;
@@ -214,6 +214,31 @@ export class CustomDrawing extends Drawing {
     this._ibVeiled = isUnderVeil(this);    // any drawing under a revelation map's veil
     if (this._ibVeiled) return false;
     return visible;
+  }
+
+  /**
+   * Where the note is on screen: its drag preview's place while it's being moved or
+   * resized, else its saved one. Pins and connection lines live outside the note, so they
+   * read this to stay on it during a drag.
+   */
+  get _livePlace() {
+    const preview = this._preview;
+    const doc = preview && ["dragging", "controls"].includes(preview.previewType)
+      ? preview.document : this.document;
+    const { x, y } = this._ibDragPos ?? doc;    // _ibDragPos: dragged by its pin
+    return { x, y, width: doc.shape.width, height: doc.shape.height };
+  }
+
+  /** The pin and lines move in the same frame as the note (or its drag preview). */
+  _refreshPosition() {
+    super._refreshPosition();
+    if (this.document.flags?.[MODULE_ID]?.type) followNote(this._original ?? this);
+  }
+
+  /** End of a drag (called on the preview): on a cancel, pin and lines go back. */
+  _onDragEnd() {
+    super._onDragEnd();
+    if (this.document.flags?.[MODULE_ID]?.type) requestGlobalRedraw();
   }
 
   /**
@@ -2298,16 +2323,15 @@ export class CustomDrawing extends Drawing {
   /**
    * Center point of this note's pin, in world coordinates. Single source of truth for
    * pin placement — consumed by connection-line drawing, updatePins(), and pin-drag.
-   * @param {number} [x] - Override for this.document.x (used for live drag previews
-   *   before the position is committed to the document).
-   * @param {number} [y] - Override for this.document.y.
+   * Follows the note during a drag (see _livePlace).
    */
-  _getPinPosition(x = this.document.x, y = this.document.y) {
+  _getPinPosition() {
+    const { x, y, width, height } = this._livePlace;
     const noteData = this.document.flags[MODULE_ID];
     if (!noteData) return { x, y };
 
-    const noteWidth = this.document.shape.width || 200;
-    const noteHeight = this.document.shape.height || 200;
+    const noteWidth = width || 200;
+    const noteHeight = height || 200;
 
     if (noteData.type === "pin") {
       return {
@@ -2339,14 +2363,14 @@ export class CustomDrawing extends Drawing {
    * "pin"-type notes are just a single dot with no meaningful sides, so they always
    * resolve to their center regardless of which anchor was requested/stored — keeps
    * them visually identical to _getPinPosition() in every render/hit-test path.
+   * Follows the note during a drag (see _livePlace).
    * @param {"top"|"right"|"bottom"|"left"} anchor
-   * @param {number} [x] - Override for this.document.x (drag preview).
-   * @param {number} [y] - Override for this.document.y.
    */
-  _getAnchorPosition(anchor, x = this.document.x, y = this.document.y) {
+  _getAnchorPosition(anchor) {
+    const { x, y, width, height } = this._livePlace;
     const noteData = this.document.flags[MODULE_ID];
-    const w = this.document.shape.width || 40;
-    const h = this.document.shape.height || 40;
+    const w = width || 40;
+    const h = height || 40;
     if (noteData?.type === "pin") {
       return { x: x + w / 2, y: y + h / 2 };
     }

@@ -555,22 +555,7 @@ export function updatePins() {
       } else {
         if (drawing._anchorSprites) _destroyAnchorSprites(drawing);
 
-        // Sprite size: the pin type IS the note (arbitrary size); every other type gets
-        // a fixed 40x40 pin icon. Position: _getPinPosition() is the single source of
-        // truth for the pin's center — offset by half the sprite size for its top-left.
-        const noteWidth = drawing.document.shape.width || 200;
-        const noteHeight = drawing.document.shape.height || 200;
-        const pinSize = 40 * (noteData.pinScale ?? 1);
-        const pinW = noteData.type === "pin" ? noteWidth : pinSize;
-        const pinH = noteData.type === "pin" ? noteHeight : pinSize;
-        const center = drawing._getPinPosition ? drawing._getPinPosition() : { x: drawing.document.x + pinW / 2, y: drawing.document.y + pinH / 2 };
-        const pinX = center.x - pinW / 2;
-        const pinY = center.y - pinH / 2;
-
-        drawing.pinSprite.width = pinW;
-        drawing.pinSprite.height = pinH;
-        drawing.pinSprite.x = pinX;
-        drawing.pinSprite.y = pinY;
+        _placePin(drawing);
         drawing.pinSprite.eventMode = 'static';
         drawing.pinSprite.cursor = 'pointer';
         // Register the pointerdown listener once per sprite lifetime instead of tearing
@@ -600,6 +585,52 @@ export function updatePins() {
       }
     }
   });
+}
+
+// Sprite size: the pin type IS the note (arbitrary size); every other type gets a 40x40
+// pin icon times its pinScale. Position: _getPinPosition() is the single source of truth
+// for the pin's center — offset by half the sprite size for its top-left.
+function _placePin(drawing) {
+  const { type, pinScale } = drawing.document.flags[MODULE_ID];
+  const { width, height } = drawing.document.shape;
+  const pinSize = 40 * (pinScale ?? 1);
+  const w = type === "pin" ? (width || 200) : pinSize;
+  const h = type === "pin" ? (height || 200) : pinSize;
+  const center = drawing._getPinPosition();
+  drawing.pinSprite.width = w;
+  drawing.pinSprite.height = h;
+  drawing.pinSprite.position.set(center.x - w / 2, center.y - h / 2);
+}
+
+/**
+ * Bring a note's pin (or circuit dots) and the lines to where the note is on screen now,
+ * including halfway through a drag. Only touches this note's pin, so it can run every frame.
+ * @param {CustomDrawing} drawing  The note itself, not its drag preview
+ */
+export function followNote(drawing) {
+  if (!drawing?.document?.flags?.[MODULE_ID]?.type) return;
+  if (!pinsContainer || pinsContainer.destroyed) return;   // nothing drawn yet
+  const pin = drawing.pinSprite;
+  if (pin && !pin.destroyed && pin.parent === pinsContainer) _placePin(drawing);
+  for (const side of ANCHOR_SIDES) {
+    const dot = drawing._anchorSprites?.[side];
+    if (!dot || dot.destroyed) continue;
+    const pos = drawing._getAnchorPosition(side);
+    dot.position.set(pos.x, pos.y);
+  }
+  _requestLines();
+}
+
+// One line redraw per frame however many notes moved. It runs after the ticker step that
+// moves the placeables and before rendering, so lines never trail a frame behind.
+let _linesScheduled = false;
+function _requestLines() {
+  if (_linesScheduled || animationTickerId) return;   // the animation redraws every frame
+  _linesScheduled = true;
+  canvas.app.ticker.addOnce(() => {
+    _linesScheduled = false;
+    drawAllConnectionLines();
+  }, undefined, PIXI.UPDATE_PRIORITY.NORMAL);
 }
 
 // Builds/repositions the 4 small glowing edge-anchor dots for one note (circuit style
@@ -1389,17 +1420,9 @@ function onPinDragMove(event) {
       drawing.shape.position.set(newX + noteWidth / 2, newY + noteHeight / 2);
     }
 
-    // Move pin sprite visually (it lives in pinsContainer at world coords).
-    // _getPinPosition(newX, newY) previews the center at the not-yet-committed drag
-    // position — same formula updatePins() uses once the position is saved.
-    if (drawing.pinSprite && !drawing.pinSprite.destroyed && drawing._getPinPosition) {
-      const noteData = drawing.document.flags[MODULE_ID];
-      const pinW = noteData?.type === "pin" ? noteWidth : 40;
-      const pinH = noteData?.type === "pin" ? noteHeight : 40;
-      const center = drawing._getPinPosition(newX, newY);
-      drawing.pinSprite.x = center.x - pinW / 2;
-      drawing.pinSprite.y = center.y - pinH / 2;
-    }
+    // Pin and lines follow the not-yet-saved position
+    drawing._ibDragPos = { x: newX, y: newY };
+    followNote(drawing);
   }
 }
 
@@ -1423,10 +1446,14 @@ async function onPinPointerUp(event) {
     });
   } else if (state.isDragging) {
     // Commit new position — hooks will redraw connections and reposition pins
-    await collaborativeUpdate(state.drawing.document.id, {
-      x: state.currentX,
-      y: state.currentY,
-    });
+    try {
+      await collaborativeUpdate(state.drawing.document.id, {
+        x: state.currentX,
+        y: state.currentY,
+      });
+    } finally {
+      state.drawing._ibDragPos = null;
+    }
   } else {
     // Was a plain click — start connection mode
     _startConnectionMode(state.drawing);
@@ -1638,7 +1665,13 @@ export function resetPinConnectionState() {
     canvas.stage.off('pointermove', onPinDragMove);
     canvas.stage.off('pointerup', onPinPointerUp);
     document.body.style.cursor = '';
+    const { drawing } = pinDragState;
     pinDragState = null;
+    // Cancelled halfway: the note goes back to its saved position, pin and lines with it
+    if (drawing._ibDragPos) {
+      drawing._ibDragPos = null;
+      if (!drawing.destroyed) drawing.renderFlags.set({ refreshPosition: true });
+    }
   }
   pinConnectionFirstNote = null;
   if (pinConnectionHighlight) {
