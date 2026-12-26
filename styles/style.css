@@ -749,6 +749,16 @@ body.investigation-board-mode .drawing:not([data-investigation-note='true']) {
   display: block;
 }
 
+.ib-submenu {
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
+}
+
+.ib-submenu.ib-submenu-left {
+  left: auto;
+  right: 100%;
+}
+
 /* A submenu only shows while its parent is hovered: its items keep their own colours */
 .ib-submenu .ib-context-menu-item:not(:hover, .ib-active) {
   color: #f0f0e0;
@@ -2577,6 +2587,12 @@ body.investigation-board-mode .drawing:not([data-investigation-note='true']) {
   background: var(--ib-accent-strong);
   color: var(--ib-on-accent);
   border-color: var(--ib-accent-strong);
+}
+
+.ib-batch-edit-content .ib-batch-buttons .ib-batch-apply-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  pointer-events: none;
 }
 
 .ib-batch-edit-content .ib-batch-buttons .ib-batch-apply-btn:hover {

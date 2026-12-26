@@ -1,7 +1,7 @@
 import { MODULE_ID, DEFAULT_CONNECTION_LINE_WIDTH, DEFAULT_CONNECTION_LINE_STYLE } from "../config.js";
 import { getBoardLayer, isBoardActive, boardNotes, noteAt, noteCorners } from "./board.js";
 import { collaborativeUpdate } from "../utils/socket-handler.js";
-import { getEffectiveScale } from "../utils/helpers.js";
+import { getEffectiveScale, showContextMenu } from "../utils/helpers.js";
 import { isVeiledAt } from "../utils/revelation.js";
 
 // Pin-click connection state variables
@@ -1571,8 +1571,6 @@ function onCanvasRightClick(event) {
   const menu = document.createElement('div');
   menu.classList.add('ib-context-menu');
   menu.style.position = 'fixed';
-  menu.style.top = `${screenPos.y}px`;
-  menu.style.left = `${screenPos.x}px`;
   menu.style.zIndex = '10000';
 
   const noteTypes = [
@@ -1641,7 +1639,7 @@ function onCanvasRightClick(event) {
     menu.appendChild(item);
   });
 
-  document.body.appendChild(menu);
+  showContextMenu(menu, screenPos.x, screenPos.y);
 
   const closeMenu = (e) => {
     if (!menu.contains(e.target)) {

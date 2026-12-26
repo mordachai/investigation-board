@@ -237,6 +237,36 @@ export function getActorDisplayName(actor) {
 }
 
 /**
+ * Put a context menu on screen at a point, moved back in where it would run off an edge.
+ * Its submenus open to the left when there's no room on the right, and move up to fit.
+ * @param {HTMLElement} menu
+ * @param {number} x
+ * @param {number} y
+ */
+export function showContextMenu(menu, x, y) {
+  const edge = 4;
+  const inside = (start, size, room) => Math.max(edge, Math.min(start, room - size - edge));
+  document.body.appendChild(menu);
+  const { width, height } = menu.getBoundingClientRect();
+  menu.style.left = `${inside(x, width, window.innerWidth)}px`;
+  menu.style.top = `${inside(y, height, window.innerHeight)}px`;
+
+  for (const parent of menu.querySelectorAll(".ib-has-submenu")) {
+    const submenu = parent.querySelector(":scope > .ib-submenu");
+    if (!submenu) continue;
+    // Measured when it opens: the stamps are listed after the menu is on screen
+    parent.addEventListener("mouseenter", () => {
+      submenu.classList.remove("ib-submenu-left");
+      submenu.style.top = "0px";
+      const sub = submenu.getBoundingClientRect();
+      const { left } = parent.getBoundingClientRect();
+      if (sub.right > window.innerWidth - edge && left - sub.width >= edge) submenu.classList.add("ib-submenu-left");
+      submenu.style.top = `${inside(sub.top, sub.height, window.innerHeight) - sub.top}px`;
+    });
+  }
+}
+
+/**
  * Open a document's sheet. Journals and journal pages open the way a click on their
  * @UUID content link does: core routes that click through the document's
  * `_onClickDocumentLink()`, which is where journal modules (e.g. Monk's Enhanced Journal)

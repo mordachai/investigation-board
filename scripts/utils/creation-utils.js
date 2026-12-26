@@ -16,7 +16,7 @@ export function stripHtml(html) {
   const withBreaks = html
     .replace(/<\/p>\s*<p[^>]*>/gi, '\n\n')
     .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/?(h[1-6]|li|div|blockquote|tr)[^>]*>/gi, '\n');
+    .replace(/<\/?(h[1-6]|li|div|section|blockquote|tr)[^>]*>/gi, '\n');
   const div = document.createElement('div');
   div.innerHTML = withBreaks;
   return (div.textContent || div.innerText || '').replace(/\n{3,}/g, '\n\n').trim();

@@ -1,6 +1,7 @@
 import { MODULE_ID } from "../config.js";
 import { getActorDisplayName, openDocument, mediaModeOf } from "./helpers.js";
 import { stripHtml, composeEntryText } from "./creation-utils.js";
+import { hasSecrets, readableHtml } from "./doc-text.js";
 import { playerListText } from "./list-note.js";
 import { plainText } from "./circled-words.js";
 import { levelToView } from "./revelation.js";
@@ -289,9 +290,13 @@ async function applySource(entry, source = null) {
   }
 
   if (entry.kind === "text") {
-    const text = stripHtml(source.text?.content || "");
+    // The text ends up on notes players read: the GM's unrevealed secrets stay out.
+    const html = source.text?.content || "";
+    const text = stripHtml(readableHtml(html));
     const key = hash(text);
     if (entry.sourceKey === key) return false;
+    // Taken as written by an older version: only a secret is worth rewriting its notes for
+    if (entry.sourceKey === hash(stripHtml(html)) && !hasSecrets(html)) return false;
     entry.text = text;
     entry.sourceKey = key;
     return true;

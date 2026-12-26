@@ -52,6 +52,10 @@ function readableBody(html) {
   return body;
 }
 
+/** Whether journal HTML holds a secret block the GM hasn't revealed. */
+export const hasSecrets = html => /<section\b[^>]*\bsecret\b/i.test(html ?? "")
+  && !!new DOMParser().parseFromString(html, "text/html").querySelector("section.secret:not(.revealed)");
+
 /** The same as HTML, for notes that make their own plain text of it. */
 export const readableHtml = html => html ? readableBody(html).innerHTML : "";
 

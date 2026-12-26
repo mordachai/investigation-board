@@ -3,7 +3,7 @@ import { cleanDocHtml, docBodyStyle, docLayout } from "../utils/doc-text.js";
 import { listItems, listStyleOf, toggleListItem, setListItemVisibility } from "../utils/list-note.js";
 import { isBoardActive, getBoardLayer } from "./board.js";
 import { collaborativeUpdate, collaborativeDelete, socket, activeGlobalSounds, activeVideoBroadcasts } from "../utils/socket-handler.js";
-import { truncateText, resolvePinImage, getAvailablePinFiles, pickPinFileForDrawing, resolveStampImage, getAvailableStampFiles, getActiveTheme, resolveInk, openDocument, mediaModeOf } from "../utils/helpers.js";
+import { truncateText, resolvePinImage, getAvailablePinFiles, pickPinFileForDrawing, resolveStampImage, getAvailableStampFiles, getActiveTheme, resolveInk, openDocument, mediaModeOf, showContextMenu } from "../utils/helpers.js";
 import { centredCircles, circleBoxes, circleColor, drawCircles, plainText } from "../utils/circled-words.js";
 import { afterPress, canWriteOn, writeOnNote } from "./note-writer.js";
 import { NotePreviewer } from "../apps/note-previewer.js";
@@ -483,8 +483,6 @@ export class CustomDrawing extends Drawing {
     const menu = document.createElement('div');
     menu.classList.add('ib-context-menu');
     menu.style.position = 'fixed';
-    menu.style.top = `${y}px`;
-    menu.style.left = `${x}px`;
     menu.style.zIndex = '10000';
 
     if (noteData.type === "pin") {
@@ -734,7 +732,7 @@ export class CustomDrawing extends Drawing {
       };
       menu.appendChild(deleteOption);
 
-      document.body.appendChild(menu);
+      showContextMenu(menu, x, y);
       const closeMenu = (e) => {
         if (!menu.contains(e.target)) {
           menu.remove();
@@ -1138,7 +1136,7 @@ export class CustomDrawing extends Drawing {
 
     menu.appendChild(removeConnectionsOption);
     menu.appendChild(deleteOption);
-    document.body.appendChild(menu);
+    showContextMenu(menu, x, y);
 
     // Close menu when clicking elsewhere or scrolling
     const closeMenu = (e) => {
