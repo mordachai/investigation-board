@@ -61,6 +61,17 @@ export function getNoteDimensions(noteType) {
 }
 
 /**
+ * A note's document name: its text (its title, for document and list notes), so it can be
+ * told apart in the sidebar and the edit window. Players see it: it must never keep text
+ * the note no longer shows (a withheld name, a secret).
+ */
+export function noteName(flags) {
+  const text = ["document", "list"].includes(flags.type) ? flags.title
+    : ["handout", "pin"].includes(flags.type) ? "" : flags.text;
+  return plainText(text).trim() || NOTE_TYPE_LABELS[flags.type] || "";
+}
+
+/**
  * Assembles the Drawing creation payload skeleton shared by every "create a note"
  * helper: author, shape, stroke (always invisible), lock state, and flag wrapping.
  * Callers supply the parts that actually vary between note types/sources.
@@ -73,13 +84,8 @@ export function getNoteDimensions(noteType) {
  * @param {number} opts.fillAlpha
  * @param {object} opts.flags - Contents of flags[MODULE_ID] (type, text, etc.)
  */
-function buildNoteCreateData({ x, y, width, height, fillColor, fillAlpha, flags }) {
-  // Mirror text (or title, for document notes) into the top-level `name` field so the
-  // note is identifiable by content in Foundry's Drawings sidebar list instead of
-  // showing a raw ID. Handout/pin have no text field — fall back to the type label.
-  const name = plainText(["document", "list"].includes(flags.type) ? flags.title : flags.text).trim()
-    || NOTE_TYPE_LABELS[flags.type]
-    || "";
+function buildNoteCreateData({ x, y, width, height, fillColor, fillAlpha, flags, name: givenName = "" }) {
+  const name = givenName || noteName(flags);
 
   return {
     type: "r",
@@ -991,7 +997,10 @@ export async function createDocNoteFromPage(page, background = "parchment") {
   const startX = Math.clamp(viewCenter.x - (rowWidth + docW) / 2, 0, room - rowWidth);
   const startY = viewCenter.y - (docH * sceneScale) / 2;
 
+  // Only the first page shows the title; the name tells the pages apart in the edit window
+  // and the sidebar, and `page` keeps the number when a page is renamed.
   const createDataArray = pageTexts.map((pageText, idx) => buildNoteCreateData({
+    name: `${titleStr} ${idx + 1}/${pageTexts.length}`.trim(),
     x: startX + idx * step,
     y: startY,
     width: docW, height: docH,
@@ -1000,6 +1009,7 @@ export async function createDocNoteFromPage(page, background = "parchment") {
     flags: {
       type: "document",
       title: idx === 0 ? titleStr : "",
+      page: `${idx + 1}/${pageTexts.length}`,
       text: pageText,
       docBackground: background,
       textColor,

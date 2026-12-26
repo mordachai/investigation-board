@@ -1067,6 +1067,11 @@ function findNotesWithIncomingConnections(targetId) {
   });
 }
 
+/** Whether a note has any connection, from it or to it, on any level of the scene. */
+export function hasConnections(note) {
+  return !!note.flags[MODULE_ID]?.connections?.length || findNotesWithIncomingConnections(note.id).length > 0;
+}
+
 /**
  * Rewrites every connection pointing at targetId across all other notes, via mapFn.
  * Return a replacement connection object to remap it (e.g. a new targetId), or a

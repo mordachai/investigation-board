@@ -39,7 +39,8 @@ import {
   createHandoutNoteFromImage,
   createNoteFromEntry,
   importFolderAsNotes,
-  importPlaylistAsNotes
+  importPlaylistAsNotes,
+  noteName
 } from "./utils/creation-utils.js";
 
 // v13 namespaced imports
@@ -561,6 +562,12 @@ Hooks.on("preUpdateDrawing", (drawing, changes, options, userId) => {
   // Check if this is an investigation board note
   const noteData = drawing.flags?.[MODULE_ID];
   if (!noteData?.type) return true;
+
+  // The name follows the text, whoever changes it
+  const newFlags = changes.flags?.[MODULE_ID];
+  if (newFlags?.text !== undefined && changes.name === undefined && !["document", "list"].includes(newFlags.type ?? noteData.type)) {
+    changes.name = noteName({ ...noteData, ...newFlags });
+  }
 
   // If user is GM or has owner permission, allow normal update
   if (game.user.isGM || drawing.testUserPermission(game.user, "OWNER")) {

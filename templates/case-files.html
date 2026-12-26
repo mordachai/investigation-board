@@ -14,6 +14,9 @@
 {{else}}
     <div class="ib-case-toolbar">
         <input type="search" class="ib-case-filter" placeholder="Filter" value="{{filter}}" data-focus-key="filter" aria-label="Filter">
+        <button type="button" class="ib-case-icon-btn {{#if undiscoveredOnly}}active{{/if}}" data-action="toggleUndiscovered" data-ib-tip="Not discovered only" aria-label="Not discovered only" aria-pressed="{{#if undiscoveredOnly}}true{{else}}false{{/if}}">
+            <i class="fa-solid fa-box-archive"></i>
+        </button>
         <div class="ib-case-views" role="group" aria-label="Sort within groups">
             {{#each sorts}}
             <button type="button" class="ib-case-icon-btn {{#if this.active}}active{{/if}}" data-action="setSort" data-mode="{{this.id}}" data-ib-tip="{{this.tooltip}}" aria-label="{{this.tooltip}}" aria-pressed="{{#if this.active}}true{{else}}false{{/if}}">
@@ -45,6 +48,11 @@
             <span>Drop Actors, Items, Scenes or Journals here</span>
         </div>
         {{/if}}
+
+        <div class="ib-case-empty ib-case-all-done" hidden>
+            <i class="fa-solid fa-circle-check"></i>
+            <span>Everything is discovered</span>
+        </div>
 
         {{#each sections}}
         <section class="ib-case-group {{#if this.collapsed}}collapsed{{/if}}" data-group-id="{{this.id}}">

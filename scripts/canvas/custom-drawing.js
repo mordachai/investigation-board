@@ -9,7 +9,7 @@ import { afterPress, canWriteOn, writeOnNote } from "./note-writer.js";
 import { NotePreviewer } from "../apps/note-previewer.js";
 import { getEntry, canAddNote, addNotes, similarEntries, attachNotes } from "../utils/case-files.js";
 import { VideoPlayer } from "../apps/video-player.js";
-import { drawAllConnectionLines, beginConnectionFrom, finishConnectionOn, isInConnectionMode, resetPinConnectionState, updateIncomingConnections, isBoardHidden, isInheritedHidden, isUnderVeil, followNote, requestGlobalRedraw } from "./connection-manager.js";
+import { drawAllConnectionLines, beginConnectionFrom, finishConnectionOn, isInConnectionMode, resetPinConnectionState, updateIncomingConnections, hasConnections, isBoardHidden, isInheritedHidden, isUnderVeil, followNote, requestGlobalRedraw } from "./connection-manager.js";
 
 // v13 namespaced imports
 const Drawing = foundry.canvas.placeables.Drawing;
@@ -655,7 +655,7 @@ export class CustomDrawing extends Drawing {
       }
 
       // Remove All Connections (only shown when there are some)
-      if (connections.length > 0) {
+      if (hasConnections(this.document)) {
         const removeAllOption = document.createElement('div');
         removeAllOption.innerHTML = '<i class="fas fa-cut"></i> Remove All Connections';
         removeAllOption.classList.add('ib-context-menu-item', 'ib-context-menu-item-danger');
@@ -1134,7 +1134,7 @@ export class CustomDrawing extends Drawing {
       menu.appendChild(stampItem);
     }
 
-    menu.appendChild(removeConnectionsOption);
+    if (hasConnections(this.document)) menu.appendChild(removeConnectionsOption);
     menu.appendChild(deleteOption);
     showContextMenu(menu, x, y);
 
@@ -2363,12 +2363,14 @@ export class CustomDrawing extends Drawing {
     if (!game.user.isGM || levels.length < 2) return;
     const levelsItem = document.createElement('div');
     levelsItem.classList.add('ib-context-menu-item', 'ib-has-submenu');
-    levelsItem.innerHTML = '<i class="fa-solid fa-stairs"></i><span style="flex:1">Levels</span><i class="fas fa-caret-right"></i>';
+    levelsItem.innerHTML = '<i class="fa-solid fa-stairs"></i><span style="flex:1">Levels</span><span class="ib-menu-value"></span><i class="fas fa-caret-right"></i>';
     const submenu = document.createElement('div');
     submenu.classList.add('ib-submenu');
     levelsItem.appendChild(submenu);
 
     const current = this.document.levels;
+    levelsItem.querySelector(".ib-menu-value").textContent = !current.size ? "All"
+      : levels.filter(l => current.has(l.id)).map(l => l.name).join(", ");
     const add = (label, ids, active) => {
       const item = document.createElement('div');
       item.classList.add('ib-context-menu-item');

@@ -731,6 +731,16 @@ body.investigation-board-mode .drawing:not([data-investigation-note='true']) {
   position: relative;
 }
 
+/* The current choice, next to a submenu's name */
+.ib-menu-value {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: #a3a297;
+}
+
 .ib-submenu {
   display: none;
   position: absolute;
@@ -2704,6 +2714,7 @@ body.investigation-board-mode .drawing:not([data-investigation-note='true']) {
   text-align: center;
 }
 .ib-case-empty i { font-size: 32px; }
+.ib-case-empty[hidden] { display: none; }
 
 .ib-case-group {
   border-radius: 4px;
