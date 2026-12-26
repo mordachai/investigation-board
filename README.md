@@ -69,13 +69,9 @@
 
 ### Text on the scene
 
-Handout notes can hold text. Write it in the edit window and pick its ink, font and size (up to 200). Tick **Transparent BG** to hide the picture and leave only the words on the scene, and untick **Pin** to hide the pin. Double-click the text on the board to change it.
+Handout notes can hold text. Write it in the edit window and pick its ink, font and size (up to 200). The font list shows each name in its own font. Tick **Transparent BG** to hide the picture and leave only the words on the scene, and untick **Pin** to hide the pin. Double-click the text on the board to change it.
 
-<img width="480" alt="Handout edit window with the Transparent BG and Pin options" src="https://raw.githubusercontent.com/mordachai/investigation-board/main/.github/readme/handout-text.webp" />
-
-Font lists show each name in its own font:
-
-<img width="230" alt="Open font list, each name in its own font" src="https://raw.githubusercontent.com/mordachai/investigation-board/main/.github/readme/font-list.webp" />
+<img width="480" alt="Handout edit window with the Transparent BG and Pin options, and the font list open" src="https://raw.githubusercontent.com/mordachai/investigation-board/main/.github/readme/handout-text.webp" />
 
 ### Lists and timelines
 
