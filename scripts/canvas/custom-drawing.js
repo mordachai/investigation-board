@@ -1,4 +1,5 @@
-import { MODULE_ID, SOCKET_NAME, VIDEO_EXTENSIONS, DEFAULT_STAMP_TINT, FONTS, DOC_BACKGROUNDS, fontBoostOf } from "../config.js";
+import { MODULE_ID, SOCKET_NAME, VIDEO_EXTENSIONS, DEFAULT_STAMP_TINT, DOC_BACKGROUNDS, fontBoostOf } from "../config.js";
+import { cleanDocHtml, docBodyStyle, docLayout } from "../utils/doc-text.js";
 import { listItems, listStyleOf, toggleListItem, setListItemVisibility } from "../utils/list-note.js";
 import { isBoardActive, getBoardLayer } from "./board.js";
 import { collaborativeUpdate, collaborativeDelete, socket, activeGlobalSounds, activeVideoBroadcasts } from "../utils/socket-handler.js";
@@ -1534,7 +1535,6 @@ export class CustomDrawing extends Drawing {
     if (noteData.type === "document") {
       const docW = this.document.shape.width || 595;
       const docH = this.document.shape.height || 842;
-      const MARGIN = Math.round(docW * 0.105);
 
       // Destroy photo sprite if present from a previous type
       if (this.photoImageSprite) {
@@ -1587,18 +1587,16 @@ export class CustomDrawing extends Drawing {
       // Text setup
       const font = noteData.font || game.settings.get(MODULE_ID, "font");
       const textColor = resolveInk(noteData.textColor);
-      const titleFontSize = Math.round((docW / 595) * 28);
-      const bodyFontSize = Math.round((docW / 595) * Math.max(8, noteData.fontSize || 14));
-      const titleAreaHeight = titleFontSize * 3; // space reserved for the title zone
+      const titleStr = noteData.title || "";
+      const layout = docLayout({ width: docW, height: docH, fontSize: noteData.fontSize, hasTitle: !!titleStr });
 
       // Title
-      const titleStr = noteData.title || "";
       const titleStyle = new PIXI.TextStyle({
         fontFamily: font,
-        fontSize: titleFontSize,
+        fontSize: layout.titleFontSize,
         fill: textColor,
         wordWrap: true,
-        wordWrapWidth: docW - MARGIN * 2,
+        wordWrapWidth: layout.bodyWidth,
         align: "center",
       });
       if (!this.docTitleText || this.docTitleText.destroyed) {
@@ -1611,47 +1609,13 @@ export class CustomDrawing extends Drawing {
       }
       this.docTitleText.anchor.set(0.5, 0);
       this.docTitleText.visible = !!titleStr;
-      this.docTitleText.position.set(docW / 2, MARGIN);
+      this.docTitleText.position.set(docW / 2, layout.margin);
 
-      // Body (HTMLText so bold/italic/alignment from journal pages are preserved)
-      const bodyStr = noteData.text || "";
-      // HTMLTextStyle (not TextStyle) sets the SVG foreignObject width so <p> blocks wrap.
-      // tagStyles locks the selected font on every inline tag — without this, <b> falls
-      // back to the browser default bold font instead of inheriting the note's font.
-      const HTMLTextStyle = PIXI.HTMLTextStyle ?? PIXI.TextStyle;
-      const tagFont = { fontFamily: font };
-      const bodyStyle = new HTMLTextStyle({
-        fontFamily: font,
-        fontSize: bodyFontSize,
-        fill: textColor,
-        wordWrap: true,
-        wordWrapWidth: docW - MARGIN * 2,
-        align: "left",
-        tagStyles: {
-          b:      { ...tagFont, fontWeight: 'bold' },
-          strong: { ...tagFont, fontWeight: 'bold' },
-          i:      { ...tagFont, fontStyle: 'italic' },
-          em:     { ...tagFont, fontStyle: 'italic' },
-          u:      tagFont,
-          s:      tagFont,
-          strike: tagFont,
-          span:   tagFont,
-          p:      tagFont,
-        },
-      });
-      // Embed the actual font file into the SVG this style will generate. Without
-      // this, the rasterized SVG has no @font-face of its own — it renders in total
-      // isolation from the page (confirmed: opening the data-URI directly in a new
-      // tab shows the same broken result as on the note) and silently falls back to
-      // a generic font, which needs a different amount of vertical space than what
-      // was measured using the real font a moment earlier — the mismatch gets clipped
-      // with no error. loadFont() caches by URL internally, so this is cheap after
-      // the first call for a given font. Non-custom (system/web-safe) fonts don't
-      // need this — the browser already has them regardless of embedding.
-      const fontDef = FONTS.find(f => f.name === font);
-      if (fontDef?.file) {
-        await bodyStyle.loadFont(`modules/${MODULE_ID}/assets/fonts/${fontDef.file}`);
-      }
+      // Body (HTMLText so bold/italic/alignment from journal pages are preserved). Cleaned
+      // here too: notes made up to 6.2.0 kept the journal's own fonts, which the drawn image
+      // doesn't have, so their text was measured in one font, drawn in another and cut off.
+      const bodyStr = cleanDocHtml(noteData.text);
+      const bodyStyle = await docBodyStyle({ font, color: textColor, layout });
       if (!this.docBodyText || this.docBodyText.destroyed) {
         this.docBodyText = new PIXI.HTMLText(bodyStr, bodyStyle);
         this.docBodyText.anchor.set(0, 0);
@@ -1683,7 +1647,7 @@ export class CustomDrawing extends Drawing {
       this.docBodyText.maxHeight = 8000;
       this.docBodyText.anchor.set(0, 0);
       this.docBodyText.visible = true;
-      this.docBodyText.position.set(MARGIN, MARGIN + (titleStr ? titleAreaHeight + 20 : 0));
+      this.docBodyText.position.set(layout.margin, layout.bodyTop);
 
       // PIXI.HTMLText's texture regeneration is async (rasterizes via a data-URI
       // <img>) and its own _render() loop fires it without awaiting it — a stale-
@@ -1698,8 +1662,16 @@ export class CustomDrawing extends Drawing {
       // call's handler and that promise never resolves. Waiting forever left the note's
       // sprite update "running" for good, and every later change (stamp, text, ink)
       // only queued behind it until the page was reloaded.
+      const body = this.docBodyText;
+      const drawBody = async () => {
+        await body.updateText(false);
+        // PIXI hands the picture over without waiting for it: once ready, upload it again,
+        // or the note can stay blank until its next change.
+        await body.source?.decode().catch(() => {});
+        if (!body.destroyed) body.texture?.baseTexture?.update();
+      };
       await Promise.race([
-        this.docBodyText.updateText(false),
+        drawBody(),
         new Promise(resolve => setTimeout(resolve, 1500)),
       ]);
 
