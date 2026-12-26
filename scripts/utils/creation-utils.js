@@ -982,14 +982,17 @@ export async function createDocNoteFromPage(page, background = "parchment") {
     return;
   }
 
-  // Multiple pages — lay them out in a horizontal row centred on the viewport
-  const spacing = 40;
-  const totalWidth = docW * pageTexts.length + spacing * (pageTexts.length - 1);
-  const startX = viewCenter.x - (totalWidth * sceneScale) / 2;
+  // Multiple pages — lay them out in a horizontal row centred on the viewport. The row stays
+  // on the canvas, its pages overlapping if they must: core stops notes at the canvas edge,
+  // which would stack the last pages exactly on top of each other.
+  const room = Math.max(0, canvas.dimensions.width - docW);
+  const step = Math.min(docW + 40, room / (pageTexts.length - 1));
+  const rowWidth = step * (pageTexts.length - 1);
+  const startX = Math.clamp(viewCenter.x - (rowWidth + docW) / 2, 0, room - rowWidth);
   const startY = viewCenter.y - (docH * sceneScale) / 2;
 
   const createDataArray = pageTexts.map((pageText, idx) => buildNoteCreateData({
-    x: startX + idx * (docW + spacing),
+    x: startX + idx * step,
     y: startY,
     width: docW, height: docH,
     fillColor: "#000000",
