@@ -47,8 +47,16 @@
                     {{/if}}
                 </div>
             {{else}}
+                {{#unless handoutTextOnly}}
                 <img src="{{image}}" class="handout-image" alt="Handout Image" />
+                {{/unless}}
             {{/if}}
+        </div>
+    {{/if}}
+
+    {{#if handoutHTML}}
+        <div class="preview-text-container {{fontClass}} ib-handout-text">
+            <div class="preview-text" style="font-size: {{previewFontSize}}px;">{{{handoutHTML}}}</div>
         </div>
     {{/if}}
 

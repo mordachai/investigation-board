@@ -1,6 +1,6 @@
 import { MODULE_ID, NOTE_TYPE_LABELS } from "../config.js";
 import { BOARD_LAYER, isBoardActive, boardNotes } from "../canvas/board.js";
-import { getActorDisplayName, getEffectiveScale, getActiveTheme, getDefaultInk } from "./helpers.js";
+import { getActorDisplayName, getEffectiveScale, getActiveTheme, getDefaultInk, handoutTextOf } from "./helpers.js";
 import { plainText } from "./circled-words.js";
 import { cleanDocHtml, paginateDocHtml, readableHtml } from "./doc-text.js";
 import { collaborativeCreate, collaborativeCreateMany, collaborativeUpdate } from "./socket-handler.js";
@@ -67,7 +67,8 @@ export function getNoteDimensions(noteType) {
  */
 export function noteName(flags) {
   const text = ["document", "list"].includes(flags.type) ? flags.title
-    : ["handout", "pin"].includes(flags.type) ? "" : flags.text;
+    : flags.type === "handout" ? handoutTextOf(flags)
+    : flags.type === "pin" ? "" : flags.text;
   return plainText(text).trim() || NOTE_TYPE_LABELS[flags.type] || "";
 }
 
@@ -160,6 +161,7 @@ async function reframe(flags, frame, { x, y, width, height }, scale = 1) {
     changes.text = photoCaption(flags);
     changes.textColor = flags.textColor || getDefaultInk();
     changes.image = flags.image || "modules/investigation-board/assets/placeholder.webp";
+    if (flags.fontSize > 48) changes.fontSize = 48;     // a handout's text can be larger than a caption
   }
   return {
     x: x + ((width - size.width) * scale) / 2,
@@ -167,7 +169,7 @@ async function reframe(flags, frame, { x, y, width, height }, scale = 1) {
     width: size.width,
     height: size.height,
     fillAlpha: frame === "handout" ? 0.001 : 1,
-    name: frame === "photo" ? (plainText(changes.text) || NOTE_TYPE_LABELS.photo) : NOTE_TYPE_LABELS.handout,
+    name: frame === "photo" ? (plainText(changes.text) || NOTE_TYPE_LABELS.photo) : noteName({ ...flags, type: frame }),
     flags: changes,
   };
 }

@@ -3,7 +3,7 @@ import { listItems, listStyleOf, toggleListItem, setListItemVisibility, nextList
 import { socket, activeGlobalSounds, collaborativeUpdate } from "../utils/socket-handler.js";
 import { applyTapeEffectToElement, applyTapeEffectToSound } from "../utils/audio-utils.js";
 import { circleColor, circledHTML, drawRings, fromField } from "../utils/circled-words.js";
-import { getActiveTheme, resolveInk, openDocument, mediaModeOf } from "../utils/helpers.js";
+import { getActiveTheme, resolveInk, openDocument, mediaModeOf, handoutTextOf, isTextOnly } from "../utils/helpers.js";
 
 // v13 namespaced imports
 const ApplicationV2 = foundry.applications.api.ApplicationV2;
@@ -113,6 +113,8 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
       listBackground: isList ? (getActiveTheme().docBackgrounds?.whitepaper ?? DOC_BACKGROUNDS.whitepaper).path : "",
       text: noteData?.text || "",
       textHTML: circledHTML(noteData?.text),
+      handoutHTML: circledHTML(handoutTextOf(noteData)),
+      handoutTextOnly: isTextOnly(noteData),
       circleColor: circleColor(noteData),
       image: noteData?.image || "modules/investigation-board/assets/placeholder.webp",
       audioPath: audioPath,
@@ -329,7 +331,7 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
     const color = context.circleColor;
     this.ringObserver?.disconnect();
     this.ringObserver = new ResizeObserver(entries => entries.forEach(({ target }) => drawRings(target, color)));
-    html.querySelectorAll(".ib-editable-text, .ib-list-title, .ib-list-marker, .ib-list-text")
+    html.querySelectorAll(".ib-editable-text, .ib-handout-text .preview-text, .ib-list-title, .ib-list-marker, .ib-list-text")
       .forEach(el => {
         drawRings(el, color);
         this.ringObserver.observe(el);

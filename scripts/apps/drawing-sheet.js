@@ -7,7 +7,7 @@ import {
   LIST_STYLES,
 } from '../config.js';
 import { listStyleOf, pruneDone, playerListText, mergeHiddenLines, gameTimeLabel } from '../utils/list-note.js';
-import { getAvailablePinFiles, getActiveTheme, resolveInk, fontChoices, mediaModeOf, tapeEffectOn } from '../utils/helpers.js';
+import { getAvailablePinFiles, getActiveTheme, resolveInk, fontChoices, mediaModeOf, tapeEffectOn, handoutTextOf } from '../utils/helpers.js';
 import { collaborativeUpdate } from '../utils/socket-handler.js';
 import { onCircleKey, plainText } from '../utils/circled-words.js';
 import { getBoardLayer } from '../canvas/board.js';
@@ -84,7 +84,14 @@ export class CustomDrawingSheet extends DrawingConfig {
   _captureUnsavedTextFields() {
     const noteType = this.document.flags[MODULE_ID]?.type;
     const updates = {};
-    if (noteType !== 'handout' && noteType !== 'pin') {
+    if (noteType === 'handout') {
+      const textEl = this.element.querySelector("[name='handoutText']");
+      if (textEl) updates[`flags.${MODULE_ID}.handoutText`] = textEl.value;
+      const transparentEl = this.element.querySelector("[name='transparentBg']");
+      if (transparentEl) updates[`flags.${MODULE_ID}.transparentBg`] = transparentEl.checked;
+      const pin = this._handoutPin();
+      if (pin !== undefined) updates[`flags.${MODULE_ID}.pinColor`] = pin;
+    } else if (noteType !== 'pin') {
       const textEl = this.element.querySelector("[name='text']");
       if (textEl) updates[`flags.${MODULE_ID}.text`] = textEl.value;
     }
@@ -93,6 +100,13 @@ export class CustomDrawingSheet extends DrawingConfig {
       if (titleEl) updates[`flags.${MODULE_ID}.title`] = titleEl.value;
     }
     return updates;
+  }
+
+  /** A handout's pin: "none" with its toggle off, else the chosen image ("" = auto). Undefined without a toggle. */
+  _handoutPin() {
+    const toggle = this.element.querySelector("[name='showPin']");
+    if (!toggle) return undefined;
+    return toggle.checked ? (this.element.querySelector("[name='pinColor']")?.value ?? '') : 'none';
   }
 
   static PARTS = {
@@ -109,6 +123,9 @@ export class CustomDrawingSheet extends DrawingConfig {
     // Merge custom data into context
     context.noteType = customData.noteType;
     context.showTextFields = customData.showTextFields;
+    context.textField = customData.textField;
+    context.transparentBg = customData.transparentBg;
+    context.maxFontSize = customData.maxFontSize;
     context.text = customData.text;
     context.image = customData.image;
     context.audioPath = customData.audioPath;
@@ -221,9 +238,13 @@ export class CustomDrawingSheet extends DrawingConfig {
       noteType: noteType,
       // Computed here, not with (or …) in the template: some systems (City of Mist)
       // replace the global `or` helper with one that reads only two arguments.
-      showTextFields: ["sticky", "photo", "index"].includes(noteType),
+      showTextFields: ["sticky", "photo", "index", "handout"].includes(noteType),
+      textField: noteType === 'handout' ? 'handoutText' : 'text',
+      transparentBg: !!ibFlags.transparentBg,
+      maxFontSize: noteType === 'handout' ? 200 : 48,
       // Players never get a list's hidden lines (they're put back on save)
-      text: (noteType === 'list' && !game.user.isGM) ? playerListText(ibFlags.text) : (ibFlags.text ?? ''),
+      text: noteType === 'handout' ? handoutTextOf(ibFlags)
+        : (noteType === 'list' && !game.user.isGM) ? playerListText(ibFlags.text) : (ibFlags.text ?? ''),
       audioPath: ibFlags.audioPath || '',
       audioEffectEnabled: tapeEffectOn(ibFlags),
       linkedObject: ibFlags.linkedObject || '',
@@ -364,6 +385,15 @@ export class CustomDrawingSheet extends DrawingConfig {
     this._bindListTools();
     // Ctrl+B circles the selected words (sticky, photo, index, list)
     this.element.querySelector('.ib-can-circle')?.addEventListener('keydown', onCircleKey);
+
+    // ---- Handout: no pin image to choose while the pin is off ----
+    const pinToggle = this.element.querySelector("[name='showPin']");
+    const pinSelect = this.element.querySelector("[name='pinColor']");
+    if (pinToggle && pinSelect) {
+      const sync = () => { pinSelect.disabled = !pinToggle.checked; };
+      pinToggle.addEventListener('change', sync);
+      sync();
+    }
 
     // ---- Film grain intensity — live label ----
     const grainRange = this.element.querySelector(
@@ -780,7 +810,10 @@ export class CustomDrawingSheet extends DrawingConfig {
           }
 
           // Only save text for notes that have text fields
-          if (noteType !== 'handout' && noteType !== 'pin') {
+          if (noteType === 'handout') {
+            updates[`flags.${MODULE_ID}.handoutText`] = data.handoutText || '';
+            updates[`flags.${MODULE_ID}.transparentBg`] = !!data.transparentBg;
+          } else if (noteType !== 'pin') {
             updates[`flags.${MODULE_ID}.text`] = data.text || '';
           }
 
@@ -872,29 +905,28 @@ export class CustomDrawingSheet extends DrawingConfig {
 
           // Mirror text (or title, for document/list notes) into the top-level `name` field
           // so notes are identifiable by content in Foundry's Drawings sidebar list
-          // instead of showing raw IDs. Handout/pin have no text field, so fall back
-          // to the type label.
+          // instead of showing raw IDs. Pins, and notes without text, get the type label.
           if (noteType === 'document' || noteType === 'list') {
             // A page of a longer document keeps its number, and without a title its name
             const title = plainText(data.title).trim();
             const page = this.document.flags[MODULE_ID].page;
             updates.name = title ? (page ? `${title} ${page}` : title)
               : page ? this.document.name : NOTE_TYPE_LABELS[noteType];
-          } else if (noteType === 'handout' || noteType === 'pin') {
-            updates.name = NOTE_TYPE_LABELS[noteType];
+          } else if (noteType === 'pin') {
+            updates.name = NOTE_TYPE_LABELS.pin;
           } else {
             const typeLabel = noteType === 'media'
               ? (mediaModeOf(this.document.flags[MODULE_ID]) === 'video' ? 'Video Note' : 'Audio Note')
               : NOTE_TYPE_LABELS[noteType];
-            updates.name = plainText(data.text).trim() || typeLabel || '';
+            updates.name = plainText(noteType === 'handout' ? data.handoutText : data.text).trim() || typeLabel || '';
           }
 
           if (data.linkedObject !== undefined) {
             updates[`flags.${MODULE_ID}.linkedObject`] = data.linkedObject;
           }
 
-          // Save font and fontSize to note flags (skip for handouts and pins)
-          if (noteType !== 'handout' && noteType !== 'pin') {
+          // Save font and fontSize to note flags (skip for pins)
+          if (noteType !== 'pin') {
             if (data.font !== undefined) {
               updates[`flags.${MODULE_ID}.font`] = data.font;
             }
@@ -914,6 +946,7 @@ export class CustomDrawingSheet extends DrawingConfig {
 
           // Save per-note pin image choice (all note types)
           // "" means "auto" — cleared flag triggers a new random pick on next render
+          if (noteType === 'handout') data.pinColor = this._handoutPin();
           if (data.pinColor !== undefined) {
             updates[`flags.${MODULE_ID}.pinColor`] = data.pinColor;
           }

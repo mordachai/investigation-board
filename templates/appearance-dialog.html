@@ -17,7 +17,7 @@
       <label>Font</label>
       <select name="font">
         {{#each fontChoices}}
-          <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+          <option value="{{value}}" style="font-family: '{{value}}'" {{#if selected}}selected{{/if}}>{{label}}</option>
         {{/each}}
       </select>
     </div>

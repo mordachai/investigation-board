@@ -2038,6 +2038,16 @@ body.investigation-board-mode .drawing:not([data-investigation-note='true']) {
   cursor: pointer;
 }
 
+.ib-dialog .color-settings:has(> .ib-effect-label) {
+  flex-wrap: wrap;
+}
+
+.ib-dialog .color-settings > .ib-effect-label {
+  flex: 0 0 auto;
+  margin: 0;
+  white-space: nowrap;
+}
+
 .ib-effect-label input[type='checkbox'] {
   margin: 0;
   cursor: pointer;
@@ -4000,6 +4010,19 @@ input.ib-case-group-name {
   text-align: left;
   line-height: 1.4;
   overflow-y: auto;
+}
+
+/* A handout's text has no paper: it's drawn over its picture if there's one */
+.ib-writer-handout .ib-writer-art {
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* Read on a plain sheet in the preview, whatever its ink on the board */
+.preview-text-container.ib-handout-text {
+  background: #fff;
+  color: #1a1a1a;
 }
 
 .ib-writer ::placeholder {

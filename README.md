@@ -53,6 +53,7 @@
 - **[Alternate Scenes](#alternate-scenes)**: show different versions of the same location to different players.
 - **Macros**: one click turns clues and regions into hotbar macros. Pairs with [Macro Button](https://github.com/mordachai/macro-button).
 - **Write on the board**: double-click a sticky note, photo, index card or list and type right on it. Circle the words that matter with **Ctrl+B**: a pen line, or neon in the Sci-Fi theme.
+- **[Text on the scene](#text-on-the-scene)**: give a handout text and tick **Transparent BG**, and only the words show.
 - **Scene levels**: notes stay on the level where they were made, so one level can be your notebook. The GM moves them with right-click → **Levels**.
 - **Journal pages as documents**: right-click a text page → **Text to Document Note**. Long pages split into numbered notes, and unrevealed GM secrets are left out.
 - **Video notes**: CCTV, CRT, projector or phone footage with grain, glitches and a running timestamp, played in sync for all. [Watch](https://youtu.be/Lvu1c6NTcsU)
@@ -65,6 +66,12 @@
 **Watch how to set up Alternate Scenes.** Add a different map for the same location, then choose who can see it by selecting players or assigning a key item. Preview the alternate map as the GM and show it to everyone when the time is right.
 
 [<img width="900" alt="Watch the Alternate Scenes tutorial" src=".github/readme/video-alternate-scenes.webp" />](https://youtu.be/dJXCElLcG0E)
+
+### Text on the scene
+
+Handout notes can hold text. Write it in the edit window and pick its ink, font and size (up to 200). Tick **Transparent BG** to hide the picture and leave only the words on the scene, and untick **Pin** to hide the pin. Double-click the text on the board to change it.
+
+<img width="480" alt="Handout edit window with the Transparent BG and Pin options" src="https://raw.githubusercontent.com/mordachai/investigation-board/main/.github/readme/handout-text.webp" />
 
 ### Lists and timelines
 

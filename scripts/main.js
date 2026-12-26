@@ -565,7 +565,7 @@ Hooks.on("preUpdateDrawing", (drawing, changes, options, userId) => {
 
   // The name follows the text, whoever changes it
   const newFlags = changes.flags?.[MODULE_ID];
-  if (newFlags?.text !== undefined && changes.name === undefined && !["document", "list"].includes(newFlags.type ?? noteData.type)) {
+  if ((newFlags?.text !== undefined || newFlags?.handoutText !== undefined) && changes.name === undefined && !["document", "list"].includes(newFlags.type ?? noteData.type)) {
     changes.name = noteName({ ...noteData, ...newFlags });
   }
 

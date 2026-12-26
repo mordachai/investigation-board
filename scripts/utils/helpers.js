@@ -1,4 +1,4 @@
-import { MODULE_ID, DEFAULT_PIN_FOLDER, PIN_COLORS, DEFAULT_STAMP_FOLDER, STAMP_IMAGES, FONTS, THEME_ASSETS, DEFAULT_BOARD_THEME, DEFAULT_CONNECTION_LINE_STYLE } from "../config.js";
+import { MODULE_ID, DEFAULT_PIN_FOLDER, PIN_COLORS, DEFAULT_STAMP_FOLDER, STAMP_IMAGES, FONTS, THEME_ASSETS, DEFAULT_BOARD_THEME, DEFAULT_CONNECTION_LINE_STYLE, fontBoostOf } from "../config.js";
 
 // ---------------------------------------------------------------------------
 // Media notes
@@ -314,6 +314,30 @@ export function getEffectiveScale() {
  * fit on a single wrapped line.
  */
 const FONT_WIDTH_FACTORS = Object.fromEntries(FONTS.map(f => [f.name, f.widthFactor]));
+
+/** The picture of a handout that hasn't been given one. */
+export const DEFAULT_HANDOUT_IMAGE = "modules/investigation-board/assets/newhandout.webp";
+
+/**
+ * Text drawn on a handout, straight on the scene. Not `flags.text`: that one is the caption
+ * a photo note keeps while it's shown as a handout, which isn't on the board.
+ */
+export function handoutTextOf(flags) {
+  return flags?.type === "handout" ? String(flags.handoutText ?? "").trimEnd() : "";
+}
+
+/** A handout with "Transparent BG" ticked: only its text is drawn. Without text the picture stays, or the note would vanish. */
+export function isTextOnly(flags) {
+  return !!flags?.transparentBg && !!handoutTextOf(flags).trim();
+}
+
+/** Font, size and ink of a handout's text. */
+export function handoutTextStyle(flags) {
+  const setting = key => game.settings.get(MODULE_ID, key);
+  const fontFamily = flags.font || setting("font");
+  const fontSize = ((setting("stickyNoteWidth") || 200) / 200) * (flags.fontSize || setting("baseFontSize")) * fontBoostOf(fontFamily);
+  return { fontFamily, fontSize, fill: resolveInk(flags.textColor) };
+}
 
 /** Room kept free above and below a note's text. Stickies need less where there's no pin (circuit style). */
 export function textInset(noteType) {

@@ -1,5 +1,5 @@
 import { MODULE_ID, NOTE_TYPE_LABELS, DOC_BACKGROUNDS, fontBoostOf } from "../config.js";
-import { getActiveTheme, resolveInk, resolvePinImage, textInset } from "../utils/helpers.js";
+import { getActiveTheme, resolveInk, resolvePinImage, textInset, handoutTextOf, handoutTextStyle, isTextOnly, DEFAULT_HANDOUT_IMAGE } from "../utils/helpers.js";
 import { playerListText, mergeHiddenLines, pruneDone } from "../utils/list-note.js";
 import { FIELD_MARKS, circleColor, circledHTML, drawRings, fromField, onCircleKey, plainText, toField, toggleCircle } from "../utils/circled-words.js";
 import { collaborativeUpdate, collaborativeDelete } from "../utils/socket-handler.js";
@@ -12,12 +12,12 @@ import { getBoardLayer, isBoardActive } from "./board.js";
  */
 
 const WRITABLE = ["sticky", "photo", "index", "list"];
-const PLACEHOLDER = { sticky: "Write here", photo: "Caption", index: "Write here", list: "One item per line" };
+const PLACEHOLDER = { sticky: "Write here", photo: "Caption", index: "Write here", list: "One item per line", handout: "Write here" };
 
 /** Text is never smaller than this on screen: zoomed out, the sheet is larger than the note. */
 const READABLE_PX = 15;
 
-export const canWriteOn = flags => WRITABLE.includes(flags?.type);
+export const canWriteOn = flags => WRITABLE.includes(flags?.type) || !!handoutTextOf(flags).trim();
 
 let open = null;
 
@@ -53,6 +53,7 @@ class NoteWriter {
     this.isNew = isNew;
     this.type = doc.flags[MODULE_ID].type;
     this.isList = this.type === "list";
+    this.textFlag = this.type === "handout" ? "handoutText" : "text";
     this.#build();
     this.start = { text: this.text, title: this.titleText };
     this.known = this.#liveText();     // the note's text our edits are based on
@@ -91,7 +92,7 @@ class NoteWriter {
 
   /** What this user may see of the note's text (players: a list's shown lines only). */
   #liveText() {
-    const { text } = this.flags;
+    const text = this.flags[this.textFlag];
     return this.isList && !game.user.isGM ? playerListText(text) : (text ?? "");
   }
 
@@ -195,6 +196,14 @@ class NoteWriter {
       top = Math.max(55, height * 0.075);
       bottom = height * 0.06;
       art = (theme.docBackgrounds?.whitepaper ?? DOC_BACKGROUNDS.whitepaper).path;
+    }
+    else if (this.type === "handout") {
+      // No paper: just the text, over the picture if there's one
+      ({ fontFamily: font, fontSize } = handoutTextStyle(flags));
+      side = 1;
+      top = bottom = 0;
+      art = isTextOnly(this.flags) ? null : (this.flags.image || DEFAULT_HANDOUT_IMAGE);
+      tint = "transparent";
     }
     else {
       // Same size, wrapping and centre as the text on the board (CustomDrawing#_doUpdateSprites)
@@ -320,7 +329,7 @@ class NoteWriter {
     if (!scene?.drawings.has(doc.id)) return;
 
     // A note started on the board and left empty was a stray double-click
-    const text = save ? this.text : (this.flags.text ?? "");
+    const text = save ? this.text : (this.flags[this.textFlag] ?? "");
     if (this.isNew && !text.trim() && !isConnected(doc)) return collaborativeDelete(doc.id, scene.id);
     if (!save || !this.edited) return;
     await collaborativeUpdate(doc.id, this.#changes(), scene.id);
@@ -328,7 +337,7 @@ class NoteWriter {
 
   #changes() {
     const updates = {};
-    const textKey = `flags.${MODULE_ID}.text`;
+    const textKey = `flags.${MODULE_ID}.${this.textFlag}`;
     if (this.isList) {
       if (this.text !== this.start.text) {
         const text = game.user.isGM ? this.text : mergeHiddenLines(this.flags.text, this.text);
@@ -349,7 +358,7 @@ class NoteWriter {
 }
 
 /** The text given to a new note of this type (Note Defaults). */
-const defaultText = type => type === "list" ? "" : game.settings.get(MODULE_ID, `${type}NoteDefaultText`);
+const defaultText = type => ["list", "handout"].includes(type) ? "" : game.settings.get(MODULE_ID, `${type}NoteDefaultText`);
 
 /** Brackets typed or pasted into a field turn into a circle. */
 function hideMarks(field) {

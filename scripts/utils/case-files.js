@@ -1,5 +1,5 @@
 import { MODULE_ID } from "../config.js";
-import { getActorDisplayName, openDocument, mediaModeOf } from "./helpers.js";
+import { getActorDisplayName, openDocument, mediaModeOf, handoutTextOf, isTextOnly } from "./helpers.js";
 import { stripHtml, composeEntryText, noteName } from "./creation-utils.js";
 import { hasSecrets, readableHtml } from "./doc-text.js";
 import { playerListText } from "./list-note.js";
@@ -1037,6 +1037,8 @@ export function entryOfNote(drawing) {
 const NOTE_KIND = { photo: "image", handout: "image", sticky: "text", index: "text", document: "text", list: "text" };
 const NOTE_NAME = { photo: "Photo", handout: "Handout", sticky: "Sticky Note", index: "Index Card", document: "Document", list: "List" };
 
+const noteKind = flags => isTextOnly(flags) ? "text" : NOTE_KIND[flags?.type];
+
 /**
  * Entries a source-less note may stand for, offered in its "Add to Case Files" menu:
  * those showing the same picture (e.g. a "???" photo made from an actor's entry that was
@@ -1046,7 +1048,7 @@ const NOTE_NAME = { photo: "Photo", handout: "Handout", sticky: "Sticky Note", i
  */
 export function similarEntries(drawing) {
   const flags = drawing?.flags?.[MODULE_ID];
-  if (!flags?.image || !NOTE_KIND[flags.type] || NOTE_KIND[flags.type] !== "image") return [];
+  if (!flags?.image || noteKind(flags) !== "image") return [];
   if (linkedUuid(flags) || flags.revealSource) return [];   // it has a source: added as that
   const current = entryOf(flags);
   if (current && !isStandIn(current)) return [];             // already a real asset's note
@@ -1092,7 +1094,7 @@ function readableFileName(src) {
 /** A new entry standing for the note itself (no source document). */
 function entryFromNote(drawing) {
   const flags = drawing.flags[MODULE_ID];
-  const kind = NOTE_KIND[flags.type];
+  const kind = noteKind(flags);
   const entry = {
     id: stableEntryId(`note:${drawing.uuid}`), kind, sourceUuid: null, comment: "",
     revealed: !drawing.hidden, addedAt: Date.now(), by: game.user.id,
@@ -1105,7 +1107,7 @@ function entryFromNote(drawing) {
     return entry;
   }
   // Text: the first paragraph is the name, the rest the body (composeEntryText puts them back).
-  const raw = flags.type === "document" ? stripHtml(flags.text ?? "") : String(flags.text ?? "");
+  const raw = flags.type === "document" ? stripHtml(flags.text ?? "") : String((flags.type === "handout" ? handoutTextOf(flags) : flags.text) ?? "");
   const [first, ...rest] = raw.trim().split(/\n\s*\n/);
   // Document and list notes have a title of their own (a list's body is its items).
   const title = ["document", "list"].includes(flags.type) ? (flags.title ?? "").trim() : "";

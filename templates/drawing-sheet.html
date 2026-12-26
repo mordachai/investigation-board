@@ -44,7 +44,7 @@
         <label for="font">Font:</label>
         <select name="font">
           {{#each fontChoices}}
-            <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+            <option value="{{value}}" style="font-family: '{{value}}'" {{#if selected}}selected{{/if}}>{{label}}</option>
           {{/each}}
         </select>
       </div>
@@ -126,7 +126,7 @@
         <label for="font">Font:</label>
         <select name="font">
           {{#each fontChoices}}
-            <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+            <option value="{{value}}" style="font-family: '{{value}}'" {{#if selected}}selected{{/if}}>{{label}}</option>
           {{/each}}
         </select>
       </div>
@@ -149,11 +149,11 @@
     </div>
   {{/if}}
 
-  {{!-- TEXT + APPEARANCE — sticky, photo, index only --}}
+  {{!-- TEXT + APPEARANCE — sticky, photo, index, handout --}}
   {{#if showTextFields}}
     <div class="form-group">
       <label for="text" data-ib-tip="Ctrl+B circles words">Note Text:</label>
-      <textarea class="ib-can-circle" name="text" rows="4" placeholder="Enter note text...">{{text}}</textarea>
+      <textarea class="ib-can-circle" name="{{textField}}" rows="4" placeholder="Enter note text...">{{text}}</textarea>
     </div>
     <hr class="ib-section-divider">
 
@@ -188,6 +188,19 @@
           <input type="hidden" name="textColor" value="{{textColor}}" />
         </div>
       </div>
+
+      {{#if (eq noteType "handout")}}
+      <label class="ib-effect-label" data-ib-tip="Show only the text">
+        <input type="checkbox" name="transparentBg" {{#if transparentBg}}checked{{/if}} />
+        Transparent BG
+      </label>
+      {{#if showPinSelector}}
+      <label class="ib-effect-label" data-ib-tip="Show the pin">
+        <input type="checkbox" name="showPin" {{#unless (eq selectedPinColor "none")}}checked{{/unless}} />
+        Pin
+      </label>
+      {{/if}}
+      {{/if}}
     </div>
 
     {{!-- Font · Font Size · Pin — same row --}}
@@ -196,19 +209,21 @@
         <label for="font">Font:</label>
         <select name="font">
           {{#each fontChoices}}
-            <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+            <option value="{{value}}" style="font-family: '{{value}}'" {{#if selected}}selected{{/if}}>{{label}}</option>
           {{/each}}
         </select>
       </div>
       <div class="font-size-group">
         <label for="fontSize">Size:</label>
-        <input type="number" name="fontSize" value="{{fontSize}}" min="8" max="48" step="1" />
+        <input type="number" name="fontSize" value="{{fontSize}}" min="8" max="{{maxFontSize}}" step="1" />
       </div>
       {{#if showPinSelector}}
       <div class="pin-select-inline-group">
         <label>Pin:</label>
         <select name="pinColor">
+          {{#unless (eq noteType "handout")}}
           <option value="none" {{#if (eq selectedPinColor "none")}}selected{{/if}}>None</option>
+          {{/unless}}
           <option value="" {{#if (eq selectedPinColor "")}}selected{{/if}}>Auto</option>
           {{#each pinImageChoices}}
             <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
@@ -219,8 +234,8 @@
     </div>
   {{/if}}
 
-  {{!-- Pin selector for types without a font row (pin-only and handout only — media uses its own tab) --}}
-  {{#if (and showPinSelector (or (eq noteType "pin") (eq noteType "handout")))}}
+  {{!-- Pin selector for types without a font row (pin-only — media uses its own tab) --}}
+  {{#if (and showPinSelector (eq noteType "pin"))}}
   <div class="form-group pin-select-group">
     <label>Pin:</label>
     <select name="pinColor">
@@ -329,7 +344,7 @@
           <label>Font:</label>
           <select name="font">
             {{#each fontChoices}}
-              <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+              <option value="{{value}}" style="font-family: '{{value}}'" {{#if selected}}selected{{/if}}>{{label}}</option>
             {{/each}}
           </select>
         </div>

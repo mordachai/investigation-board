@@ -133,7 +133,11 @@ export class AppearanceDialog extends HandlebarsApplicationMixin(ApplicationV2) 
       if (fontSelect) {
         // Each theme has its own fonts, so the options change too
         const choices = fontChoices(theme.defaultFont ?? fontSelect.value, event.target.value);
-        fontSelect.replaceChildren(...choices.map(c => new Option(c.label, c.value, c.selected, c.selected)));
+        fontSelect.replaceChildren(...choices.map(c => {
+          const option = new Option(c.label, c.value, c.selected, c.selected);
+          option.style.fontFamily = `"${c.value}"`;
+          return option;
+        }));
       }
       rebuildColorSelect(noteColorSelect, theme.stickyTints, theme.stickyTints.white ?? Object.values(theme.stickyTints)[0]);
       rebuildColorSelect(inkColorSelect, theme.inkColors, theme.defaultInk);

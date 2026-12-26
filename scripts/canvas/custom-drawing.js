@@ -3,7 +3,7 @@ import { cleanDocHtml, docBodyStyle, docLayout } from "../utils/doc-text.js";
 import { listItems, listStyleOf, toggleListItem, setListItemVisibility } from "../utils/list-note.js";
 import { isBoardActive, getBoardLayer } from "./board.js";
 import { collaborativeUpdate, collaborativeDelete, socket, activeGlobalSounds, activeVideoBroadcasts } from "../utils/socket-handler.js";
-import { truncateText, resolvePinImage, getAvailablePinFiles, pickPinFileForDrawing, resolveStampImage, getAvailableStampFiles, getActiveTheme, resolveInk, openDocument, mediaModeOf, showContextMenu } from "../utils/helpers.js";
+import { truncateText, resolvePinImage, getAvailablePinFiles, pickPinFileForDrawing, resolveStampImage, getAvailableStampFiles, getActiveTheme, resolveInk, openDocument, mediaModeOf, showContextMenu, handoutTextOf, handoutTextStyle, isTextOnly, DEFAULT_HANDOUT_IMAGE } from "../utils/helpers.js";
 import { centredCircles, circleBoxes, circleColor, drawCircles, plainText } from "../utils/circled-words.js";
 import { afterPress, canWriteOn, writeOnNote } from "./note-writer.js";
 import { NotePreviewer } from "../apps/note-previewer.js";
@@ -567,7 +567,7 @@ export class CustomDrawing extends Drawing {
       if (connections.length > 0) {
         connections.forEach((conn, i) => {
           const targetFlags = this.document.parent.drawings.get(conn.targetId)?.flags[MODULE_ID];   // on any level
-          const rawText = plainText(targetFlags?.text || targetFlags?.title)
+          const rawText = plainText(handoutTextOf(targetFlags) || targetFlags?.text || targetFlags?.title)
             .replace(/<[^>]*>/g, '').trim();
           const targetLabel = rawText.slice(0, 22) || `Note (${conn.targetId.slice(0, 6)}…)`;
 
@@ -1708,7 +1708,7 @@ export class CustomDrawing extends Drawing {
       return;
     }
 
-    // HANDOUT NOTE LAYOUT (Image-only, transparent background)
+    // HANDOUT NOTE LAYOUT (image and/or text, transparent background)
     if (isHandout) {
       const drawingWidth = this.document.shape.width || 400;
       const drawingHeight = this.document.shape.height || 400;
@@ -1732,8 +1732,10 @@ export class CustomDrawing extends Drawing {
         this.shape.addChild(this.photoImageSprite);
       }
 
-      const imagePath = noteData.image || "modules/investigation-board/assets/newhandout.webp";
-      try {
+      const textOnly = isTextOnly(noteData);
+      const imagePath = noteData.image || DEFAULT_HANDOUT_IMAGE;
+      if (textOnly) this.photoImageSprite.visible = false;
+      else try {
         const texture = await PIXI.Assets.load(imagePath);
         if (texture && this.photoImageSprite && this.photoImageSprite.parent) {
           this.photoImageSprite.texture = texture;
@@ -1778,8 +1780,24 @@ export class CustomDrawing extends Drawing {
       // --- Pin Sprite (managed by updatePins, just load texture here) ---
       await this._loadPinTexture(noteData);
 
-      // Hide text sprites (handouts don't have text)
-      if (this.noteText) this.noteText.visible = false;
+      // --- Text, straight on the scene (or over the picture) ---
+      const text = handoutTextOf(noteData);
+      const style = new PIXI.TextStyle({
+        ...handoutTextStyle(noteData), align: "center", wordWrap: true, wordWrapWidth: drawingWidth - 2,
+      });
+      if (text.trim() && (!this.noteText || this.noteText.destroyed)) {
+        this.noteText = new PIXI.Text("", style);
+        this.shape.addChild(this.noteText);
+      }
+      if (this.noteText && !this.noteText.destroyed) {
+        const drawn = plainText(text);
+        this.noteText.visible = !!text.trim();
+        this.noteText.anchor.set(0.5);
+        this.noteText.style = style;
+        this.noteText.text = drawn;
+        this.noteText.position.set(drawingWidth / 2, drawingHeight / 2);
+        this._drawCircledWords(centredCircles(text, drawn, style), style.fontSize);
+      }
 
       await this._loadStampTexture(noteData);
       return; // Early exit for handout notes
