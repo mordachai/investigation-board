@@ -633,7 +633,8 @@ Hooks.on("updateDrawing", async (drawing, changes, options, userId) => {
 
   // Redraw connection lines when position, shape, or connections change
   // Also refresh pins when hidden state changes (pins live in pinsContainer, outside the placeable hierarchy)
-  if (changes.x !== undefined || changes.y !== undefined || flagsChanged || shapeChanged || changes.hidden !== undefined) {
+  if (changes.x !== undefined || changes.y !== undefined || flagsChanged || shapeChanged || changes.hidden !== undefined
+    || changes.levels !== undefined) {
     requestGlobalRedraw();
   }
 });

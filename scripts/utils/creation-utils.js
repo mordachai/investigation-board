@@ -207,7 +207,7 @@ export async function swapNoteFrame(drawingDoc) {
  * @param {boolean} [options.write]  Starts empty, its creator writing on it instead of in the
  *                                   edit dialog (note-writer.js)
  */
-export async function createNote(noteType, { x = null, y = null, mediaMode = "audio", write = false } = {}) {
+export async function createNote(noteType, { x = null, y = null, mediaMode = "audio", write = false, levels = null } = {}) {
   const scene = canvas.scene;
   if (!scene) {
     console.error("Cannot create note: No active scene.");
@@ -294,7 +294,7 @@ export async function createNote(noteType, { x = null, y = null, mediaMode = "au
     }
   }
 
-  const created = await collaborativeCreate(buildNoteCreateData({
+  const createData = buildNoteCreateData({
     x: finalX,
     y: finalY,
     width, height,
@@ -306,7 +306,9 @@ export async function createNote(noteType, { x = null, y = null, mediaMode = "au
       linkedObject: "",
       ...extraFlags
     },
-  }), { skipAutoOpen: write || noteType === "pin", ibWrite: write });
+  });
+  if (levels) createData.levels = [...levels];
+  const created = await collaborativeCreate(createData, { skipAutoOpen: write || noteType === "pin", ibWrite: write });
 
   // Make sure the select tool is active so the user can immediately move the note
   if (isBoardActive() && game.activeTool !== "select") {

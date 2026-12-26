@@ -163,10 +163,10 @@ export class CustomDrawingSheet extends DrawingConfig {
     // Get connections and format them for display
     const connections = this.document.flags[MODULE_ID]?.connections || [];
     const formattedConnections = connections.map((conn, index) => {
-      const targetDrawing = getBoardLayer()?.get(conn.targetId);
+      const target = this.document.parent?.drawings.get(conn.targetId);   // may be on another level
       let targetLabel = 'Unknown Note';
-      if (targetDrawing) {
-        const targetData = targetDrawing.document.flags[MODULE_ID];
+      if (target) {
+        const targetData = target.flags[MODULE_ID];
         if (targetData) {
           const typeLabels = {
             sticky: 'Sticky Note',

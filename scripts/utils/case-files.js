@@ -3,6 +3,7 @@ import { getActorDisplayName, openDocument, mediaModeOf } from "./helpers.js";
 import { stripHtml, composeEntryText } from "./creation-utils.js";
 import { playerListText } from "./list-note.js";
 import { plainText } from "./circled-words.js";
+import { levelToView } from "./revelation.js";
 
 /**
  * Case Files — the GM's organizer for investigation assets.
@@ -1304,13 +1305,14 @@ const panIndex = new Map();
 export async function panToEntry(entry) {
   if (!entry?.id) return false;
   let list = collectNotes([entry]).get(entry.id) ?? [];
-  if (!isGM()) list = list.filter(n => n.scene === canvas.scene && !n.drawing.hidden);
+  if (!isGM()) list = list.filter(n => n.scene === canvas.scene && n.drawing.viewed && !n.drawing.hidden);
   list.sort((a, b) => (b.scene === canvas.scene) - (a.scene === canvas.scene));
   if (!list.length) return false;
   const i = (panIndex.get(entry.id) ?? -1) + 1;
   panIndex.set(entry.id, i);
   const { scene, drawing } = list[i % list.length];
-  if (scene !== canvas.scene) await scene.view();
+  const level = levelToView(drawing);
+  if (scene !== canvas.scene || level) await scene.view(level ? { level } : {});
   const { width = 0, height = 0 } = drawing.shape ?? {};
   canvas.animatePan({ x: drawing.x + width / 2, y: drawing.y + height / 2 });
   return true;

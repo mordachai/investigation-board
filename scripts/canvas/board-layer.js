@@ -226,6 +226,7 @@ export class BoardLayer extends DrawingsLayer {
       const d = object._pasteObject(offset, { hidden, snap, cut: false });
       const copy = object.document.clone(d, { parent: canvas.scene, discardInvalidEmbedded: true }).toObject();
       delete copy._id;
+      if (object.scene !== canvas.scene) delete copy.levels;   // onto the level being viewed
       // A copy starts unconnected (its targets are the originals' targets).
       if (copy.flags?.[MODULE_ID]) copy.flags[MODULE_ID].connections = [];
       return copy;

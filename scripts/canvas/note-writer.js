@@ -3,7 +3,7 @@ import { getActiveTheme, resolveInk, resolvePinImage, textInset } from "../utils
 import { playerListText, mergeHiddenLines, pruneDone } from "../utils/list-note.js";
 import { FIELD_MARKS, circleColor, circledHTML, drawRings, fromField, onCircleKey, plainText, toField, toggleCircle } from "../utils/circled-words.js";
 import { collaborativeUpdate, collaborativeDelete } from "../utils/socket-handler.js";
-import { boardNotes, getBoardLayer, isBoardActive } from "./board.js";
+import { getBoardLayer, isBoardActive } from "./board.js";
 
 /**
  * Writing on a note without opening its dialog: a sheet with the note's own art, font and
@@ -371,7 +371,7 @@ function copyWithMarks(event) {
 
 function isConnected(doc) {
   return !!doc.flags[MODULE_ID]?.connections?.length
-    || boardNotes().some(n => n.document.flags[MODULE_ID]?.connections?.some(c => c.targetId === doc.id));
+    || doc.parent.drawings.some(d => d.flags[MODULE_ID]?.connections?.some(c => c.targetId === doc.id));
 }
 
 export function registerNoteWriter() {

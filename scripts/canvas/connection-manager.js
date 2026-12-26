@@ -455,8 +455,9 @@ function inheritedHiddenIds() {
   const sceneId = canvas?.scene?.id ?? null;
   if (_inheritedHidden?.sceneId === sceneId) return _inheritedHidden.ids;
   const ids = new Set();
-  const notes = boardNotes();
-  const byId = new Map(notes.map(d => [d.document.id, d]));
+  // Documents, not placeables: a pin follows its note even when the note is on another level
+  const notes = canvas.scene?.drawings.filter(d => d.flags[MODULE_ID]?.type) ?? [];
+  const byId = new Map(notes.map(d => [d.id, d]));
   const adj = new Map();
   const link = (a, b) => {
     if (a === b || !byId.has(a) || !byId.has(b)) return;
@@ -465,12 +466,12 @@ function inheritedHiddenIds() {
     adj.get(a).add(b); adj.get(b).add(a);
   };
   for (const d of notes) {
-    for (const c of d.document.flags[MODULE_ID].connections ?? []) link(d.document.id, c.targetId);
+    for (const c of d.flags[MODULE_ID].connections ?? []) link(d.id, c.targetId);
   }
-  const isPin = id => byId.get(id).document.flags[MODULE_ID].type === "pin";
+  const isPin = id => byId.get(id).flags[MODULE_ID].type === "pin";
   const seen = new Set();
   for (const d of notes) {
-    const start = d.document.id;
+    const start = d.id;
     if (seen.has(start) || !isPin(start)) continue;
     const group = [], parents = new Set(), queue = [start];
     seen.add(start);
@@ -482,7 +483,7 @@ function inheritedHiddenIds() {
         else if (!seen.has(n)) { seen.add(n); queue.push(n); }
       }
     }
-    if (parents.size && [...parents].every(p => byId.get(p).document.hidden)) group.forEach(id => ids.add(id));
+    if (parents.size && [...parents].every(p => byId.get(p).hidden)) group.forEach(id => ids.add(id));
   }
   _inheritedHidden = { sceneId, ids };
   return ids;
@@ -1057,12 +1058,12 @@ export function clearConnectionPreview() {
  * pointing at targetId. Connections are stored one-directionally in the source note,
  * so "incoming" connections to a note can only be found by scanning every other note.
  * @param {string} targetId
- * @returns {CustomDrawing[]}
+ * @returns {DrawingDocument[]} on every level of the scene
  */
 function findNotesWithIncomingConnections(targetId) {
-  return boardNotes().filter(d => {
-    if (d.document.id === targetId) return false;
-    return d.document.flags[MODULE_ID]?.connections?.some(c => c.targetId === targetId);
+  return canvas.scene.drawings.filter(d => {
+    if (d.id === targetId) return false;
+    return d.flags[MODULE_ID]?.connections?.some(c => c.targetId === targetId);
   });
 }
 
@@ -1077,10 +1078,10 @@ function findNotesWithIncomingConnections(targetId) {
 export async function updateIncomingConnections(targetId, mapFn) {
   const notes = findNotesWithIncomingConnections(targetId);
   await Promise.all(notes.map(note => {
-    const updated = note.document.flags[MODULE_ID].connections
+    const updated = note.flags[MODULE_ID].connections
       .map(c => (c.targetId === targetId ? mapFn(c) : c))
       .filter(Boolean);
-    return collaborativeUpdate(note.document.id, { [`flags.${MODULE_ID}.connections`]: updated });
+    return collaborativeUpdate(note.id, { [`flags.${MODULE_ID}.connections`]: updated });
   }));
 }
 

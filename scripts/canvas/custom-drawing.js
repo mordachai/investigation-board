@@ -568,8 +568,7 @@ export class CustomDrawing extends Drawing {
 
       if (connections.length > 0) {
         connections.forEach((conn, i) => {
-          const targetDrawing = getBoardLayer()?.get(conn.targetId);
-          const targetFlags = targetDrawing?.document.flags[MODULE_ID];
+          const targetFlags = this.document.parent.drawings.get(conn.targetId)?.flags[MODULE_ID];   // on any level
           const rawText = plainText(targetFlags?.text || targetFlags?.title)
             .replace(/<[^>]*>/g, '').trim();
           const targetLabel = rawText.slice(0, 22) || `Note (${conn.targetId.slice(0, 6)}…)`;
@@ -711,6 +710,8 @@ export class CustomDrawing extends Drawing {
         };
         menu.appendChild(convertOption);
       });
+
+      this._addLevelsMenu(menu);
 
       const sep3 = document.createElement('div');
       sep3.classList.add('ib-context-separator');
@@ -957,6 +958,7 @@ export class CustomDrawing extends Drawing {
         await this.document.update({ hidden: !isHidden });
       };
       menu.appendChild(toggleVisOption);
+      this._addLevelsMenu(menu);
 
       // A note made before its asset was in Case Files: put it in (with the other
       // selected notes, when this one is selected), so it reveals with its entry.
@@ -2355,8 +2357,39 @@ export class CustomDrawing extends Drawing {
   }
 
   /**
-   * Convert this pin-only note into a different note type, keeping connections and linkedObject.
+   * "Levels" submenu (GM, scenes with two or more Scene Levels): show the note, or every
+   * selected note when this one is selected, on one level or on all of them.
    */
+  _addLevelsMenu(menu) {
+    const levels = canvas.scene?.levels?.sorted ?? [];
+    if (!game.user.isGM || levels.length < 2) return;
+    const levelsItem = document.createElement('div');
+    levelsItem.classList.add('ib-context-menu-item', 'ib-has-submenu');
+    levelsItem.innerHTML = '<i class="fa-solid fa-stairs"></i><span style="flex:1">Levels</span><i class="fas fa-caret-right"></i>';
+    const submenu = document.createElement('div');
+    submenu.classList.add('ib-submenu');
+    levelsItem.appendChild(submenu);
+
+    const current = this.document.levels;
+    const add = (label, ids, active) => {
+      const item = document.createElement('div');
+      item.classList.add('ib-context-menu-item');
+      item.classList.toggle('ib-active', active);
+      item.innerHTML = '<i class="fa-solid fa-stairs"></i> ';
+      item.append(label);   // text node: level names are never parsed as HTML
+      item.onclick = async (e) => {
+        e.stopPropagation();
+        menu.remove();
+        const notes = this.controlled ? (getBoardLayer()?.controlled ?? []) : [this];
+        await canvas.scene.updateEmbeddedDocuments("Drawing", notes.map(n => ({ _id: n.document.id, levels: ids })));
+      };
+      submenu.appendChild(item);
+    };
+    add("All Levels", [], !current.size);
+    for (const level of levels) add(level.name, [level.id], current.has(level.id));
+    menu.appendChild(levelsItem);
+  }
+
   /**
    * Convert this pin-only note into a different note type.
    * Deletes the pin and creates a fresh note of the target type at the same position,
@@ -2376,7 +2409,7 @@ export class CustomDrawing extends Drawing {
     // pin and its connections are touched.
     // createNote() handles all dimensions, fill, defaults, and opens the edit sheet.
     const { createNote } = await import("../utils/creation-utils.js");
-    const newDoc = await createNote(targetType, { x: savedX, y: savedY });
+    const newDoc = await createNote(targetType, { x: savedX, y: savedY, levels: this.document.levels });
 
     if (!newDoc?.id) {
       ui.notifications.error("Investigation Board: Could not create replacement note — conversion aborted.");
