@@ -73,6 +73,10 @@ Handout notes can hold text. Write it in the edit window and pick its ink, font 
 
 <img width="480" alt="Handout edit window with the Transparent BG and Pin options" src="https://raw.githubusercontent.com/mordachai/investigation-board/main/.github/readme/handout-text.webp" />
 
+Font lists show each name in its own font:
+
+<img width="230" alt="Open font list, each name in its own font" src="https://raw.githubusercontent.com/mordachai/investigation-board/main/.github/readme/font-list.webp" />
+
 ### Lists and timelines
 
 A List note holds one item per line. Click an item on the board to tick it off for everyone; double-click the note to write on it, or right-click → **View** for a larger view. Pick a style in the note's edit window: **Bullets**, **Boxes**, **Numbered** or **Timeline**.
