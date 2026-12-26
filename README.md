@@ -47,14 +47,17 @@
 
 ## What's Inside
 
-- **Case Files** (GM): every clue in one window. Hidden, partly found (actor name stays "???") or found; the notes show up for players on cue.
+- **Case Files** (GM): every clue in one window. Hidden, partly found (actor name stays "???") or found; the notes show up for players on cue. One button lists only what's still to be discovered.
 - **Journal clue controls**: drop a clue into your journal and reveal it, show it to players or move the party from the text.
 - **Scene Regions**: a veil over the scene, lifted one region at a time.
 - **[Alternate Scenes](#alternate-scenes)**: show different versions of the same location to different players.
 - **Macros**: one click turns clues and regions into hotbar macros. Pairs with [Macro Button](https://github.com/mordachai/macro-button).
+- **Write on the board**: double-click a sticky note, photo, index card or list and type right on it. Circle the words that matter with **Ctrl+B**: a pen line, or neon in the Sci-Fi theme.
+- **Scene levels**: notes stay on the level where they were made, so one level can be your notebook. The GM moves them with right-click → **Levels**.
+- **Journal pages as documents**: right-click a text page → **Text to Document Note**. Long pages split into numbered notes, and unrevealed GM secrets are left out.
 - **Video notes**: CCTV, CRT, projector or phone footage with grain, glitches and a running timestamp, played in sync for all. [Watch](https://youtu.be/Lvu1c6NTcsU)
 - **[Lists and timelines](#lists-and-timelines)**: tick items off right on the board, keep a timeline that sorts itself, and hide items until they're discovered.
-- **Sci-Fi theme**: holo notes, terminal docs, glowing circuit connections and neon stamps (Encrypted, Flatlined, Logged, Signal Lost, Expunged, Target).
+- **Sci-Fi theme**: holo notes, terminal docs, its own fonts, glowing circuit connections that pick the nearest sides of the notes, and neon stamps (Encrypted, Flatlined, Logged, Signal Lost, Expunged, Target).
 - **Adventures**: export an Adventure and its Case Files, alternate maps and macros go with it.
 
 ### Alternate Scenes
