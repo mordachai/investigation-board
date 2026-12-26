@@ -32,6 +32,29 @@ function formatsOf(el) {
 
 const escapeText = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\u00a0/g, "&nbsp;");
 
+/** `@UUID[…]{Label}`, `@Clue[…]{Label}`, `@Actor[…]{Label}`… and the same without a label. */
+const LINK_CODE = /@(\w+)\[([^\]]+)\](?:\{([^}]*)\})?/g;
+
+/**
+ * Journal HTML as a note may show it, parsed: without the GM's unrevealed secrets, and with
+ * link codes as their label, or the linked document's name.
+ * @param {string} html
+ * @returns {HTMLElement}
+ */
+function readableBody(html) {
+  const text = html.replace(LINK_CODE, (code, type, target, label) => {
+    if (label) return label;
+    const name = type === "UUID" ? fromUuidSync(target, { strict: false })?.name : null;
+    return name ? escapeText(name) : code;
+  });
+  const { body } = new DOMParser().parseFromString(text, "text/html");
+  for (const secret of body.querySelectorAll("section.secret:not(.revealed)")) secret.remove();
+  return body;
+}
+
+/** The same as HTML, for notes that make their own plain text of it. */
+export const readableHtml = html => html ? readableBody(html).innerHTML : "";
+
 /**
  * Journal HTML (or a note's stored body) → paragraphs with bold, italic, underline,
  * strikethrough and alignment only. Fonts, sizes, colours and every other style are
@@ -41,7 +64,7 @@ const escapeText = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/
  */
 export function cleanDocHtml(html) {
   if (!html) return "";
-  const root = new DOMParser().parseFromString(html, "text/html").body;
+  const root = readableBody(html);
   let out = "", run = "", open = [], bullet = "";
 
   // Close the open formats down to those shared with `formats`, then open the rest

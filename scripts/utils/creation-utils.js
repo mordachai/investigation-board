@@ -2,7 +2,7 @@ import { MODULE_ID, NOTE_TYPE_LABELS } from "../config.js";
 import { BOARD_LAYER, isBoardActive, boardNotes } from "../canvas/board.js";
 import { getActorDisplayName, getEffectiveScale, getActiveTheme, getDefaultInk } from "./helpers.js";
 import { plainText } from "./circled-words.js";
-import { cleanDocHtml, paginateDocHtml } from "./doc-text.js";
+import { cleanDocHtml, paginateDocHtml, readableHtml } from "./doc-text.js";
 import { collaborativeCreate, collaborativeCreateMany, collaborativeUpdate } from "./socket-handler.js";
 import { getEntry, findEntryBySource } from "./case-files.js";
 
@@ -114,10 +114,10 @@ function otherFrame(type) {
   return type === "photo" ? "handout" : type === "handout" ? "photo" : null;
 }
 
-/** Handout size for an image: its natural size, capped at 500px on the long side. */
+/** Handout size for an image (none = the stand-in the board draws): its natural size, capped at 500px on the long side. */
 async function handoutSize(image) {
   try {
-    const texture = await PIXI.Assets.load(image);
+    const texture = await PIXI.Assets.load(image || "modules/investigation-board/assets/newhandout.webp");
     if (texture?.width && texture?.height) {
       const cap = Math.min(1, 500 / texture.width, 500 / texture.height);
       return { width: Math.round(texture.width * cap), height: Math.round(texture.height * cap) };
@@ -147,7 +147,7 @@ function photoCaption(flags) {
  */
 async function reframe(flags, frame, { x, y, width, height }, scale = 1) {
   const size = frame === "handout"
-    ? await handoutSize(flags.image || "modules/investigation-board/assets/newhandout.webp")
+    ? await handoutSize(flags.image)
     : getNoteDimensions("photo");
   const changes = { type: frame };
   if (frame === "photo") {
@@ -911,7 +911,7 @@ export async function createTextIndexFromPage(page, { x: dropX = null, y: dropY 
   const scene = canvas.scene;
   if (!scene) { ui.notifications.error("Cannot create note: No active scene."); return; }
 
-  const body = stripHtml(page.text?.content || "");
+  const body = stripHtml(readableHtml(page.text?.content));
   const text = page.name ? `${page.name}\n\n${body}` : body;
 
   const { width: indexW, height: indexH } = getNoteDimensions("index");

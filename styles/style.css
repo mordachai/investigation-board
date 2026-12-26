@@ -749,6 +749,15 @@ body.investigation-board-mode .drawing:not([data-investigation-note='true']) {
   display: block;
 }
 
+/* A submenu only shows while its parent is hovered: its items keep their own colours */
+.ib-submenu .ib-context-menu-item:not(:hover, .ib-active) {
+  color: #f0f0e0;
+}
+
+.ib-submenu .ib-context-menu-item:not(:hover, .ib-active) i {
+  color: #7a7971;
+}
+
 /* ========================= */
 /* Linked Object & Drop Zone */
 /* ========================= */
