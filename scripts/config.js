@@ -193,8 +193,6 @@ export const THEME_ASSETS = {
       neon: true,
       onTint: { '#ff66e8': '#2a1bff', '#ff5c5c': '#2a1bff' },
     },
-    // Room under a fitted photo caption (share of the frame): clears "REC ARCHIVED"
-    captionInset: 0.105,
     // Amber fill with a thin magenta outline: reads like a neon sign on every holo
     // panel (the classic dark red disappears on them).
     stampTint: '#ffb000',

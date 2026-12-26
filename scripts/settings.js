@@ -1,4 +1,3 @@
-import { refitNotes } from "./utils/text-fit.js";
 import { MODULE_ID, DEFAULT_PIN_FOLDER, DEFAULT_STAMP_FOLDER, DEFAULT_CONNECTION_LINE_WIDTH, DEFAULT_STAMP_TINT, DEFAULT_BOARD_THEME, DEFAULT_CONNECTION_LINE_STYLE, THEME_ASSETS } from "./config.js";
 import { invalidatePinFilesCache, invalidateStampFilesCache } from "./utils/helpers.js";
 import { NoteDefaultsDialog } from "./apps/note-defaults-dialog.js";
@@ -10,11 +9,7 @@ import { systemDayFirst } from "./utils/list-note.js";
 
 export const registerSettings = function() {
 
-  // Fitted notes may need another size too; once per burst (a theme change sets several)
-  const refit = foundry.utils.debounce(() => refitNotes(), 300);
-
   const refreshAllDrawings = () => {
-    refit();
     boardNotes().forEach(note => note.refresh());
   };
 

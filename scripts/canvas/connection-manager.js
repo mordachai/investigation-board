@@ -1459,7 +1459,6 @@ function _startConnectionMode(drawing) {
   canvas.controls.addChild(pinConnectionHighlight);
 
   startConnectionPreview(drawing);
-  Hooks.callAll("investigationBoard.mode");   // the note bar steps aside
 
   // Guard against the PIXI-synthesized click that fires in the same synchronous task as
   // the pointerup that triggered _startConnectionMode. Without this, onCanvasClick would
@@ -1657,7 +1656,6 @@ export function resetPinConnectionState() {
   // Cleanup stage listeners
   canvas.stage.off('click', onCanvasClick);
   canvas.stage.off('rightclick', onCanvasRightClick);
-  Hooks.callAll("investigationBoard.mode");
 }
 
 /**

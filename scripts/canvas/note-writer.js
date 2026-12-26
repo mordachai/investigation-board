@@ -1,6 +1,5 @@
 import { MODULE_ID, NOTE_TYPE_LABELS, DOC_BACKGROUNDS, fontBoostOf } from "../config.js";
-import { getActiveTheme, resolveInk, resolvePinImage } from "../utils/helpers.js";
-import { fitSize, textMargins, textStyleOf, wordSafeSize, polaroidHeight } from "../utils/text-fit.js";
+import { getActiveTheme, resolveInk, resolvePinImage, textInset } from "../utils/helpers.js";
 import { playerListText, mergeHiddenLines, pruneDone } from "../utils/list-note.js";
 import { FIELD_MARKS, circleColor, circledHTML, drawRings, fromField, onCircleKey, plainText, toField, toggleCircle } from "../utils/circled-words.js";
 import { collaborativeUpdate, collaborativeDelete } from "../utils/socket-handler.js";
@@ -25,16 +24,12 @@ let open = null;
 /** Save and close the open sheet, if any. */
 export const finishWriting = () => open?.close({ save: true });
 
-/** Is a note being written on? */
-export const isWriting = () => open !== null;
-
 /** @param {CustomDrawing} note */
 export function writeOnNote(note, { isNew = false } = {}) {
   if (!note || note.destroyed || !canWriteOn(note.document.flags[MODULE_ID])) return;
   if (open?.doc === note.document) return open.field.focus();
   finishWriting();
   open = new NoteWriter(note.document, isNew);
-  Hooks.callAll("investigationBoard.mode");
 }
 
 /**
@@ -202,18 +197,21 @@ class NoteWriter {
       art = (theme.docBackgrounds?.whitepaper ?? DOC_BACKGROUNDS.whitepaper).path;
     }
     else {
-      if (flags.autoFit === true) ({ width, height } = fitSize(flags, width));
-      ({ side, top, bottom } = textMargins(flags, width, height));
-      font = textStyleOf(flags).font;
-      fontSize = wordSafeSize(flags, width - 2 * side);
+      // Same size, wrapping and centre as the text on the board (CustomDrawing#_doUpdateSprites)
+      const setting = key => game.settings.get(MODULE_ID, key);
+      font = flags.font || setting("font");
+      fontSize = (setting(`${this.type}NoteWidth`) / 200) * fontBoostOf(font)
+        * (flags.fontSize || (this.type === "index" ? 9 : setting("baseFontSize")));
+      side = 1;
+      top = bottom = textInset(this.type);
       art = theme.noteBackgrounds[this.type];
       if (this.type === "sticky") tint = flags.tint || "#ffffff";
       if (this.type === "photo") {
-        // Only the strip under the picture, on plain card: never less than there is now
-        height = Math.max(height, this.doc.shape.height);
-        this.offset = polaroidHeight(flags, width, height) * 0.852;
+        // Only the strip under the picture, on plain card, the caption centred where it's drawn
+        this.offset = height * 0.852;
+        top = 0;
+        bottom = height * (0.148 - 2 * (1 - 25 / 290 - 0.852));
         height -= this.offset;
-        top -= this.offset;
         art = null;
         tint = theme.captionPaper;
       }
@@ -316,7 +314,6 @@ class NoteWriter {
     Hooks.off("canvasPan", this.panHook);
     this.sheet.remove();
     this.#hideNote(false);
-    Hooks.callAll("investigationBoard.mode");
 
     const { doc } = this;
     const scene = doc.parent;

@@ -1,8 +1,6 @@
 import { MODULE_ID, SOCKET_NAME, MODULE_FONTS } from "./config.js";
 import { registerBoardLayer } from "./canvas/board-layer.js";
 import { isBoardActive, boardNotes, getBoardLayer } from "./canvas/board.js";
-import { fitOnUpdate } from "./utils/text-fit.js";
-import { registerNoteBar } from "./canvas/note-bar.js";
 import { registerNoteWriter } from "./canvas/note-writer.js";
 import { registerSettings } from "./settings.js";
 import { CustomDrawing } from "./canvas/custom-drawing.js";
@@ -275,7 +273,6 @@ Hooks.once("init", () => {
   registerCaseHooks();
   registerJournalClues();
   registerNoteWriter();   // writing directly on a note
-  registerNoteBar();      // quick actions over the selected note
   registerTips();         // delayed, above-the-element tooltips (data-ib-tip)
   registerRevelation();   // revelation maps: veil, illustrations, what players can see
   registerMapsHooks();    // Case Files Scenes / Alternate Realities tabs live refresh
@@ -540,13 +537,6 @@ Hooks.on("createDrawing", (drawing, options, userId) => {
     }, 250);
   }
 
-  // The others are selected, with their quick actions: a double-click writes on them
-  if (requesterId === game.user.id && options.ibSelect && options.skipAutoOpen) {
-    setTimeout(() => {
-      if (isBoardActive()) getBoardLayer()?.get(drawing.id)?.control({ releaseOthers: true });
-    }, 100);
-  }
-
   // Pins and yarn once the new note is drawn
   setTimeout(() => requestGlobalRedraw(), 300);
 });
@@ -562,7 +552,6 @@ Hooks.on("preUpdateDrawing", (drawing, changes, options, userId) => {
 
   // If user is GM or has owner permission, allow normal update
   if (game.user.isGM || drawing.testUserPermission(game.user, "OWNER")) {
-    fitOnUpdate(drawing, changes, options);
     return true;
   }
 
@@ -619,11 +608,7 @@ Hooks.on("updateDrawing", async (drawing, changes, options, userId) => {
       const docW = drawing.shape.width;
       const docH = drawing.shape.height;
       // bgSprite covers sticky/photo/index; photoImageSprite covers handout/media
-      // (_artSize: what sticky/photo/index art was drawn at; a stretched plane's own
-      // width/height are in texture pixels)
-      const sprite = ["sticky", "photo", "index"].includes(noteData.type)
-        ? placeable._artSize
-        : placeable.bgSprite ?? placeable.photoImageSprite;
+      const sprite = placeable.bgSprite ?? placeable.photoImageSprite;
       if (sprite && (Math.abs(sprite.width - docW) > 5 || Math.abs(sprite.height - docH) > 5)) {
         needsRefresh = true;
       }

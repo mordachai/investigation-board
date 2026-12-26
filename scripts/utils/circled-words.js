@@ -92,6 +92,13 @@ export function circleBoxes(text, drawn, style) {
   return parts.flatMap(joinLines);
 }
 
+/** The same boxes for a text drawn around its centre. */
+export function centredCircles(text, drawn, style) {
+  if (!hasCircles(text)) return [];
+  const { width, height } = PIXI.TextMetrics.measureText(drawn, style);
+  return circleBoxes(text, drawn, style).map(box => ({ ...box, x: box.x - width / 2, y: box.y - height / 2 }));
+}
+
 /** One box for words that fill all their lines, else a box per line. */
 function joinLines(boxes) {
   if (boxes.length < 2 || !boxes.every(b => b.alone)) return boxes;

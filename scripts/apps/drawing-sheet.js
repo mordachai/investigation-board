@@ -107,7 +107,6 @@ export class CustomDrawingSheet extends DrawingConfig {
     context.fontSize = customData.fontSize;
     context.audioEffectEnabled = customData.audioEffectEnabled;
     context.tint = customData.tint;
-    context.autoFit = this.document.flags[MODULE_ID]?.autoFit === true;
     context.textColor = customData.textColor;
     context.stickyTints = customData.stickyTints;
     context.inkColors = customData.inkColors;
@@ -771,12 +770,6 @@ export class CustomDrawingSheet extends DrawingConfig {
           // Only save text for notes that have text fields
           if (noteType !== 'handout' && noteType !== 'pin') {
             updates[`flags.${MODULE_ID}.text`] = data.text || '';
-          }
-
-          // "Fit to text"; a note from before it existed stays as it is until it's ticked
-          if (form.elements.autoFit) {
-            const follows = this.document.flags[MODULE_ID]?.autoFit === true;
-            if (!!data.autoFit !== follows) updates[`flags.${MODULE_ID}.autoFit`] = !!data.autoFit;
           }
 
           // Save image for photo and handout notes.
