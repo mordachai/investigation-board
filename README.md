@@ -69,9 +69,9 @@
 
 ### Text on the scene
 
-Handout notes can hold text. Write it in the edit window and pick its ink, font and size (up to 200). The font list shows each name in its own font. Tick **Transparent BG** to hide the picture and leave only the words on the scene, and untick **Pin** to hide the pin. Double-click the text on the board to change it.
+Handout notes can hold text. Write it in the edit window and pick its ink, font and size (up to 200). The font list shows each name in its own font; the Classic (left) and Sci-Fi (right) themes have their own fonts and inks. Tick **Transparent BG** to hide the picture and leave only the words on the scene, and untick **Pin** to hide the pin. Double-click the text on the board to change it.
 
-<img width="480" alt="Handout edit window with the Transparent BG and Pin options, and the font list open" src="https://raw.githubusercontent.com/mordachai/investigation-board/main/.github/readme/handout-text.webp" />
+<img width="49%" alt="Handout edit window with the font list open, Classic theme" src="https://raw.githubusercontent.com/mordachai/investigation-board/main/.github/readme/handout-text.webp" /> <img width="49%" alt="Handout edit window with the font list open, Sci-Fi theme" src="https://raw.githubusercontent.com/mordachai/investigation-board/main/.github/readme/handout-text-scifi.webp" />
 
 ### Lists and timelines
 
