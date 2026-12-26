@@ -1,5 +1,5 @@
 import { MODULE_ID, DEFAULT_CONNECTION_LINE_WIDTH, DEFAULT_CONNECTION_LINE_STYLE } from "../config.js";
-import { getBoardLayer, isBoardActive, boardNotes } from "./board.js";
+import { getBoardLayer, isBoardActive, boardNotes, noteAt, noteCorners } from "./board.js";
 import { collaborativeUpdate } from "../utils/socket-handler.js";
 import { getEffectiveScale } from "../utils/helpers.js";
 import { isVeiledAt } from "../utils/revelation.js";
@@ -555,22 +555,7 @@ export function updatePins() {
       } else {
         if (drawing._anchorSprites) _destroyAnchorSprites(drawing);
 
-        // Sprite size: the pin type IS the note (arbitrary size); every other type gets
-        // a fixed 40x40 pin icon. Position: _getPinPosition() is the single source of
-        // truth for the pin's center — offset by half the sprite size for its top-left.
-        const noteWidth = drawing.document.shape.width || 200;
-        const noteHeight = drawing.document.shape.height || 200;
-        const pinSize = 40 * (noteData.pinScale ?? 1);
-        const pinW = noteData.type === "pin" ? noteWidth : pinSize;
-        const pinH = noteData.type === "pin" ? noteHeight : pinSize;
-        const center = drawing._getPinPosition ? drawing._getPinPosition() : { x: drawing.document.x + pinW / 2, y: drawing.document.y + pinH / 2 };
-        const pinX = center.x - pinW / 2;
-        const pinY = center.y - pinH / 2;
-
-        drawing.pinSprite.width = pinW;
-        drawing.pinSprite.height = pinH;
-        drawing.pinSprite.x = pinX;
-        drawing.pinSprite.y = pinY;
+        _placePin(drawing);
         drawing.pinSprite.eventMode = 'static';
         drawing.pinSprite.cursor = 'pointer';
         // Register the pointerdown listener once per sprite lifetime instead of tearing
@@ -600,6 +585,52 @@ export function updatePins() {
       }
     }
   });
+}
+
+// Sprite size: the pin type IS the note (arbitrary size); every other type gets a 40x40
+// pin icon times its pinScale. Position: _getPinPosition() is the single source of truth
+// for the pin's center — offset by half the sprite size for its top-left.
+function _placePin(drawing) {
+  const { type, pinScale } = drawing.document.flags[MODULE_ID];
+  const { width, height } = drawing.document.shape;
+  const pinSize = 40 * (pinScale ?? 1);
+  const w = type === "pin" ? (width || 200) : pinSize;
+  const h = type === "pin" ? (height || 200) : pinSize;
+  const center = drawing._getPinPosition();
+  drawing.pinSprite.width = w;
+  drawing.pinSprite.height = h;
+  drawing.pinSprite.position.set(center.x - w / 2, center.y - h / 2);
+}
+
+/**
+ * Bring a note's pin (or circuit dots) and the lines to where the note is on screen now,
+ * including halfway through a drag. Only touches this note's pin, so it can run every frame.
+ * @param {CustomDrawing} drawing  The note itself, not its drag preview
+ */
+export function followNote(drawing) {
+  if (!drawing?.document?.flags?.[MODULE_ID]?.type) return;
+  if (!pinsContainer || pinsContainer.destroyed) return;   // nothing drawn yet
+  const pin = drawing.pinSprite;
+  if (pin && !pin.destroyed && pin.parent === pinsContainer) _placePin(drawing);
+  for (const side of ANCHOR_SIDES) {
+    const dot = drawing._anchorSprites?.[side];
+    if (!dot || dot.destroyed) continue;
+    const pos = drawing._getAnchorPosition(side);
+    dot.position.set(pos.x, pos.y);
+  }
+  _requestLines();
+}
+
+// One line redraw per frame however many notes moved. It runs after the ticker step that
+// moves the placeables and before rendering, so lines never trail a frame behind.
+let _linesScheduled = false;
+function _requestLines() {
+  if (_linesScheduled || animationTickerId) return;   // the animation redraws every frame
+  _linesScheduled = true;
+  canvas.app.ticker.addOnce(() => {
+    _linesScheduled = false;
+    drawAllConnectionLines();
+  }, undefined, PIXI.UPDATE_PRIORITY.NORMAL);
 }
 
 // Builds/repositions the 4 small glowing edge-anchor dots for one note (circuit style
@@ -660,6 +691,46 @@ function _destroyAnchorSprites(drawing) {
   drawing._anchorSprites = null;
 }
 
+/**
+ * The sides a circuit line uses. An end stored as "auto" takes whichever side gives the
+ * shortest way to the other end, so the line follows the notes when they move; a side
+ * the user picked stays.
+ * @param {CustomDrawing} source
+ * @param {string} sourceSide
+ * @param {CustomDrawing|{x: number, y: number}} target  A note, or a point (preview)
+ * @param {string|null} targetSide
+ * @returns {{sourceSide: string, targetSide: string|null, from: object, to: object}}
+ */
+export function resolveSides(source, sourceSide, target, targetSide) {
+  // Measured a little way out of each side, so the ends face each other
+  const REACH = 28;
+  const ends = (note, side) => {
+    if (!note._getAnchorPosition) return [{ side: null, at: note, out: note }];
+    return (side === "auto" ? ANCHOR_SIDES : [side || "top"]).map(s => {
+      const at = note._getAnchorPosition(s);
+      const dir = ANCHOR_DIR[s];
+      return { side: s, at, out: { x: at.x + dir.x * REACH, y: at.y + dir.y * REACH } };
+    });
+  };
+  let best = null;
+  const targets = ends(target, targetSide);
+  for (const a of ends(source, sourceSide)) {
+    for (const b of targets) {
+      const dist = Math.hypot(a.out.x - b.out.x, a.out.y - b.out.y);
+      if (!best || dist < best.dist) best = { dist, a, b };
+    }
+  }
+  return { sourceSide: best.a.side, targetSide: best.b.side, from: best.a.at, to: best.b.at };
+}
+
+/** Where a line dropped at a point connects: the dot there, else the note there, else null. */
+function findDropTarget(worldX, worldY, excludeDrawing) {
+  const anchor = findNearestAnchor(worldX, worldY, excludeDrawing);
+  if (anchor) return anchor;
+  const note = noteAt({ x: worldX, y: worldY });
+  return note && note !== excludeDrawing && note.pinSprite ? { drawing: note, anchor: "auto" } : null;
+}
+
 // Finds the closest connectable anchor point to (worldX, worldY) across every note
 // except excludeDrawing, within ANCHOR_HIT_RADIUS (scaled, with drop-tolerance slack).
 // "pin"-type notes contribute a single candidate (their center — see
@@ -700,6 +771,7 @@ function onAnchorPointerDown(event, drawing, side) {
   event.stopPropagation();
   if (!isBoardActive()) return;
   if (anchorDragState || rewireDragState) return;
+  if (pinConnectionFirstNote) return finishConnectionOn(drawing, side);   // the dot is the other end
 
   const startPos = drawing._getAnchorPosition(side);
 
@@ -723,7 +795,7 @@ function onAnchorPointerDown(event, drawing, side) {
     canvas.stage.off('pointermove', onMove);
     clearConnectionPreview();
     const dropPos = upEvent.getLocalPosition(canvas.stage);
-    const hit = findNearestAnchor(dropPos.x, dropPos.y, drawing);
+    const hit = findDropTarget(dropPos.x, dropPos.y, drawing);
     anchorDragState = null;
     if (hit) {
       createConnection(drawing, hit.drawing, { sourceAnchor: side, targetAnchor: hit.anchor });
@@ -808,12 +880,11 @@ export function drawAllConnectionLines(animationOffset = 0) {
       const lineHidden = isBoardHidden(drawing) || isBoardHidden(targetDrawing);
       if (lineHidden && !game.user.isGM) return;
 
-      const sourcePin = useAnchors && drawing._getAnchorPosition
-        ? drawing._getAnchorPosition(conn.sourceAnchor || "top")
-        : (drawing._getPinPosition ? drawing._getPinPosition() : { x: drawing.document.x, y: drawing.document.y });
-      const targetPin = useAnchors && targetDrawing._getAnchorPosition
-        ? targetDrawing._getAnchorPosition(conn.targetAnchor || "top")
-        : (targetDrawing._getPinPosition ? targetDrawing._getPinPosition() : { x: targetDrawing.document.x, y: targetDrawing.document.y });
+      const sides = useAnchors ? resolveSides(drawing, conn.sourceAnchor, targetDrawing, conn.targetAnchor) : null;
+      const sourcePin = sides?.from
+        ?? (drawing._getPinPosition ? drawing._getPinPosition() : { x: drawing.document.x, y: drawing.document.y });
+      const targetPin = sides?.to
+        ?? (targetDrawing._getPinPosition ? targetDrawing._getPinPosition() : { x: targetDrawing.document.x, y: targetDrawing.document.y });
 
       let lineColor = conn.color || "#FF0000";
       const lineWidth = (conn.width || game.settings.get(MODULE_ID, "connectionLineWidth") || DEFAULT_CONNECTION_LINE_WIDTH) * sceneScale;
@@ -821,10 +892,10 @@ export function drawAllConnectionLines(animationOffset = 0) {
         lineHidden ? hiddenLines : connectionLinesContainer,
         sourcePin.x,
         sourcePin.y,
-        conn.sourceAnchor || "top",
+        sides?.sourceSide ?? "top",
         targetPin.x,
         targetPin.y,
-        conn.targetAnchor || "top",
+        sides?.targetSide ?? "top",
         lineColor,
         lineWidth,
         shouldAnimate,
@@ -931,7 +1002,16 @@ function onMouseMovePreview(event) {
   }
 
   const worldPos = event.getLocalPosition(canvas.stage);
-  const firstPin = pinConnectionFirstNote._getPinPosition ? pinConnectionFirstNote._getPinPosition() : { x: pinConnectionFirstNote.document.x, y: pinConnectionFirstNote.document.y };
+  const source = pinConnectionFirstNote;
+
+  // Over a note that can be connected, the line ends on it and the note gets an outline:
+  // a click anywhere on it finishes the connection.
+  const over = noteAt(worldPos);
+  const target = over && over !== source && over.pinSprite ? over : null;
+  const circuit = (game.settings.get(MODULE_ID, "connectionLineStyle") || DEFAULT_CONNECTION_LINE_STYLE) === "circuit";
+  const { sourceSide, targetSide, from, to } = circuit
+    ? resolveSides(source, "auto", target ?? { x: worldPos.x, y: worldPos.y }, target ? "auto" : null)
+    : { sourceSide: "top", targetSide: null, from: source._getPinPosition(), to: target?._getPinPosition() ?? worldPos };
 
   connectionPreviewLine.clear();
 
@@ -939,7 +1019,11 @@ function onMouseMovePreview(event) {
   const sceneScale = getEffectiveScale();
   const width = (game.settings.get(MODULE_ID, "connectionLineWidth") || DEFAULT_CONNECTION_LINE_WIDTH) * sceneScale;
 
-  drawConnectionLine(connectionPreviewLine, firstPin.x, firstPin.y, "top", worldPos.x, worldPos.y, null, playerColor, width, false, 0);
+  drawConnectionLine(connectionPreviewLine, from.x, from.y, sourceSide, to.x, to.y, targetSide, playerColor, width, false, 0);
+  if (target) {
+    connectionPreviewLine.lineStyle(4 * sceneScale, 0x00ff00, 1);
+    connectionPreviewLine.drawPolygon(noteCorners(target.document).flatMap(p => [p.x, p.y]));
+  }
 }
 
 // Start connection preview
@@ -1000,10 +1084,11 @@ export async function updateIncomingConnections(targetId, mapFn) {
   }));
 }
 
-// sourceAnchor/targetAnchor: circuit-mode anchor sides ("top" default, ignored by yarn
+// sourceAnchor/targetAnchor: circuit-mode anchor sides ("auto" = see resolveSides();
+// connections from before it existed may have none, which means "top"). Ignored by yarn
 // rendering). color/width: pass to preserve an existing connection's look (e.g. a rewire
 // drop) instead of stamping the current player's pen — null/omitted falls back to that.
-async function createConnection(sourceDrawing, targetDrawing, { sourceAnchor = "top", targetAnchor = "top", color = null, width = null } = {}) {
+async function createConnection(sourceDrawing, targetDrawing, { sourceAnchor = "auto", targetAnchor = "auto", color = null, width = null } = {}) {
   const connections = sourceDrawing.document.flags[MODULE_ID]?.connections || [];
 
   const isDuplicate = connections.some(conn => conn.targetId === targetDrawing.document.id);
@@ -1068,10 +1153,8 @@ function findConnectionNearPoint(worldX, worldY, tolerance) {
       const targetDrawing = getBoardLayer()?.get(conn.targetId);
       if (!targetDrawing) return;
 
-      const sourceSide = conn.sourceAnchor || "top";
-      const targetSide = conn.targetAnchor || "top";
-      const sourcePin = sourceDrawing._getAnchorPosition(sourceSide);
-      const targetPin = targetDrawing._getAnchorPosition(targetSide);
+      const { sourceSide, targetSide, from: sourcePin, to: targetPin } =
+        resolveSides(sourceDrawing, conn.sourceAnchor, targetDrawing, conn.targetAnchor);
       const lineWidth = (conn.width || game.settings.get(MODULE_ID, "connectionLineWidth") || DEFAULT_CONNECTION_LINE_WIDTH) * sceneScale;
       const chamferSize = Math.max(lineWidth * 3, 16 * sceneScale);
       const stubLen = Math.max(lineWidth * 4, 28 * sceneScale);
@@ -1114,7 +1197,6 @@ async function beginRewireDrag(hit) {
 
   const fixedDrawing = nearEnd === "target" ? sourceDrawing : targetDrawing;
   const fixedAnchor = nearEnd === "target" ? (removedConn.sourceAnchor || "top") : (removedConn.targetAnchor || "top");
-  const fixedPos = fixedDrawing._getAnchorPosition(fixedAnchor);
 
   if (!connectionPreviewLine) {
     connectionPreviewLine = new PIXI.Graphics();
@@ -1128,14 +1210,15 @@ async function beginRewireDrag(hit) {
     connectionPreviewLine.clear();
     const sceneScale = getEffectiveScale();
     const width = (rewireDragState.width || game.settings.get(MODULE_ID, "connectionLineWidth") || DEFAULT_CONNECTION_LINE_WIDTH) * sceneScale;
-    drawConnectionLine(connectionPreviewLine, fixedPos.x, fixedPos.y, fixedAnchor, worldPos.x, worldPos.y, null, rewireDragState.color, width, false, 0);
+    const { sourceSide, from } = resolveSides(fixedDrawing, fixedAnchor, { x: worldPos.x, y: worldPos.y }, null);
+    drawConnectionLine(connectionPreviewLine, from.x, from.y, sourceSide, worldPos.x, worldPos.y, null, rewireDragState.color, width, false, 0);
   };
 
   const onUp = (upEvent) => {
     canvas.stage.off('pointermove', onMove);
     clearConnectionPreview();
     const dropPos = upEvent.getLocalPosition(canvas.stage);
-    const dropHit = findNearestAnchor(dropPos.x, dropPos.y, fixedDrawing);
+    const dropHit = findDropTarget(dropPos.x, dropPos.y, fixedDrawing);
     const state = rewireDragState;
     rewireDragState = null;
 
@@ -1229,6 +1312,23 @@ export function cancelAnchorOrRewireDrag() {
   clearConnectionPreview();
 }
 
+/**
+ * Connection mode: connects the first note to this one and ends the mode. The first note
+ * itself just ends it; a note without a pin can't be connected, so the mode goes on.
+ * @param {CustomDrawing} drawing
+ * @param {string} [side]  The dot clicked (circuit style)
+ */
+export function finishConnectionOn(drawing, side = "auto") {
+  const source = pinConnectionFirstNote;
+  if (!source) return;
+  if (drawing !== source && !drawing.pinSprite) {
+    ui.notifications.warn("This note has no pin to connect to.");
+    return;
+  }
+  resetPinConnectionState();
+  if (drawing !== source) createConnection(source, drawing, { targetAnchor: side });
+}
+
 // Pin pointer-down: decides between drag and click (connection)
 function onPinPointerDown(event, drawing) {
   event.stopPropagation();
@@ -1239,15 +1339,7 @@ function onPinPointerDown(event, drawing) {
   if (!noteData) return;
 
   // If already in connection mode, complete or reject the connection immediately
-  if (pinConnectionFirstNote) {
-    if (drawing === pinConnectionFirstNote) {
-      ui.notifications.error("Cannot connect a note to itself.");
-      return;
-    }
-    createConnection(pinConnectionFirstNote, drawing);
-    resetPinConnectionState();
-    return;
-  }
+  if (pinConnectionFirstNote) return finishConnectionOn(drawing);
 
   // Start drag tracking — will resolve to drag or click on pointerup.
   // Shift-drag moves the pin on its note, Alt-drag resizes it; plain drag moves the note.
@@ -1328,17 +1420,9 @@ function onPinDragMove(event) {
       drawing.shape.position.set(newX + noteWidth / 2, newY + noteHeight / 2);
     }
 
-    // Move pin sprite visually (it lives in pinsContainer at world coords).
-    // _getPinPosition(newX, newY) previews the center at the not-yet-committed drag
-    // position — same formula updatePins() uses once the position is saved.
-    if (drawing.pinSprite && !drawing.pinSprite.destroyed && drawing._getPinPosition) {
-      const noteData = drawing.document.flags[MODULE_ID];
-      const pinW = noteData?.type === "pin" ? noteWidth : 40;
-      const pinH = noteData?.type === "pin" ? noteHeight : 40;
-      const center = drawing._getPinPosition(newX, newY);
-      drawing.pinSprite.x = center.x - pinW / 2;
-      drawing.pinSprite.y = center.y - pinH / 2;
-    }
+    // Pin and lines follow the not-yet-saved position
+    drawing._ibDragPos = { x: newX, y: newY };
+    followNote(drawing);
   }
 }
 
@@ -1362,10 +1446,14 @@ async function onPinPointerUp(event) {
     });
   } else if (state.isDragging) {
     // Commit new position — hooks will redraw connections and reposition pins
-    await collaborativeUpdate(state.drawing.document.id, {
-      x: state.currentX,
-      y: state.currentY,
-    });
+    try {
+      await collaborativeUpdate(state.drawing.document.id, {
+        x: state.currentX,
+        y: state.currentY,
+      });
+    } finally {
+      state.drawing._ibDragPos = null;
+    }
   } else {
     // Was a plain click — start connection mode
     _startConnectionMode(state.drawing);
@@ -1424,15 +1512,17 @@ async function onCanvasClick(event) {
   // If connection was cancelled or already finished, do nothing
   if (!pinConnectionFirstNote) return;
 
-  // Prevent this from firing if we clicked another pin (onPinPointerDown handles that
-  // and should stop propagation, but just in case, we check if the target is a pin or
-  // investigation board note)
-  const target = event.target;
-  if (target && (target.document?.flags?.[MODULE_ID] || target.parent?.document?.flags?.[MODULE_ID])) {
+  const worldPos = event.getLocalPosition(canvas.stage);
+
+  // Notes finish the connection on press (CustomDrawing#_onClickLeft), so a click that
+  // gets here is on the bare board, on a locked note (clicks go through it), or on a note
+  // without a pin (the connection goes on, waiting for the next click)
+  const note = noteAt(worldPos);
+  if (note) {
+    finishConnectionOn(note);
+    if (pinConnectionFirstNote) canvas.stage.once('click', onCanvasClick);
     return;
   }
-
-  const worldPos = event.getLocalPosition(canvas.stage);
 
   // Create a new pin note at this location
   // We need to center it on the mouse, so we subtract half its width.
@@ -1575,7 +1665,13 @@ export function resetPinConnectionState() {
     canvas.stage.off('pointermove', onPinDragMove);
     canvas.stage.off('pointerup', onPinPointerUp);
     document.body.style.cursor = '';
+    const { drawing } = pinDragState;
     pinDragState = null;
+    // Cancelled halfway: the note goes back to its saved position, pin and lines with it
+    if (drawing._ibDragPos) {
+      drawing._ibDragPos = null;
+      if (!drawing.destroyed) drawing.renderFlags.set({ refreshPosition: true });
+    }
   }
   pinConnectionFirstNote = null;
   if (pinConnectionHighlight) {

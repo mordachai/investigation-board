@@ -10,7 +10,7 @@
                     <div class="photo-frame-text {{fontClass}} ib-editable-text"
                          contenteditable="true"
                          data-field="text"
-                         style="color: {{textColor}};">{{text}}</div>
+                         style="color: {{textColor}};">{{{textHTML}}}</div>
                 </div>
             {{else if (eq noteType "media")}}
                 <div class="media-preview-container">
@@ -54,16 +54,16 @@
 
     {{#if isList}}
         <div class="ib-list-preview" style="color: {{textColor}}; font-family: '{{listFont}}'; background-image: url('{{listBackground}}');">
-            {{#if listTitle}}<div class="ib-list-title">{{listTitle}}</div>{{/if}}
+            {{#if listTitle}}<div class="ib-list-title">{{{listTitle}}}</div>{{/if}}
             <ul class="ib-list-items is-{{listStyle}}">
                 {{#each listItems}}
                 <li class="ib-list-item {{#if this.done}}is-done{{/if}} is-vis-{{this.vis}} {{#if this.redacted}}is-redacted{{/if}} {{#unless this.dated}}is-undated{{/unless}}"
                     data-key="{{this.key}}" data-vis="{{this.vis}}">
-                    <span class="ib-list-marker">{{this.marker}}</span>
+                    <span class="ib-list-marker">{{{this.marker}}}</span>
                     {{#if this.redacted}}
                     <span class="ib-list-text"><span class="ib-list-redacted" style="width: {{this.redactWidth}}ch"></span></span>
                     {{else}}
-                    <span class="ib-list-text">{{this.text}}</span>
+                    <span class="ib-list-text">{{{this.html}}}</span>
                     {{/if}}
                     {{#if ../isGM}}
                     <button type="button" class="ib-list-vis" data-ib-tip="{{this.visTip}}"><i class="fas {{this.visIcon}}"></i></button>
@@ -92,7 +92,7 @@
             <div class="preview-text ib-editable-text"
                  contenteditable="true"
                  data-field="text"
-                 style="font-size: {{previewFontSize}}px; color: {{textColor}};">{{text}}</div>
+                 style="font-size: {{previewFontSize}}px; color: {{textColor}};">{{{textHTML}}}</div>
         </div>
     {{/if}}
 

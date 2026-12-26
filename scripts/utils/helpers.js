@@ -1,4 +1,4 @@
-import { MODULE_ID, DEFAULT_PIN_FOLDER, PIN_COLORS, DEFAULT_STAMP_FOLDER, STAMP_IMAGES, FONTS, THEME_ASSETS, DEFAULT_BOARD_THEME } from "../config.js";
+import { MODULE_ID, DEFAULT_PIN_FOLDER, PIN_COLORS, DEFAULT_STAMP_FOLDER, STAMP_IMAGES, FONTS, THEME_ASSETS, DEFAULT_BOARD_THEME, DEFAULT_CONNECTION_LINE_STYLE } from "../config.js";
 
 // ---------------------------------------------------------------------------
 // Media notes
@@ -44,6 +44,21 @@ export function tapeEffectOn(flags) {
 export function getActiveTheme() {
   const key = game.settings.get(MODULE_ID, "boardTheme") || DEFAULT_BOARD_THEME;
   return THEME_ASSETS[key] || THEME_ASSETS[DEFAULT_BOARD_THEME];
+}
+
+/**
+ * Options for a font <select>: the fonts of the board theme plus the plain ones. `current`
+ * is always listed, so a note keeps a font that belongs to the other theme.
+ * @param {string} current
+ * @param {string} [themeKey]  Defaults to the active theme
+ * @returns {{value: string, label: string, selected: boolean}[]}
+ */
+export function fontChoices(current, themeKey = game.settings.get(MODULE_ID, "boardTheme") || DEFAULT_BOARD_THEME) {
+  const choices = FONTS
+    .filter(f => !f.theme || f.theme === themeKey || f.name === current)
+    .map(f => ({ value: f.name, label: f.label ?? f.name, selected: f.name === current }));
+  if (current && !choices.some(c => c.selected)) choices.unshift({ value: current, label: current, selected: true });
+  return choices;
 }
 
 const isThemeInk = (theme, color) =>
@@ -270,6 +285,12 @@ export function getEffectiveScale() {
  */
 const FONT_WIDTH_FACTORS = Object.fromEntries(FONTS.map(f => [f.name, f.widthFactor]));
 
+/** Room kept free above and below a note's text. Stickies need less where there's no pin (circuit style). */
+export function textInset(noteType) {
+  const style = game.settings.get(MODULE_ID, "connectionLineStyle") || DEFAULT_CONNECTION_LINE_STYLE;
+  return noteType === "sticky" && style === "circuit" ? 20 : 30;
+}
+
 /**
  * Compute how many characters fit inside a note given its rendered dimensions.
  *
@@ -292,7 +313,7 @@ function _computeCharLimit(font, noteType, fontSize, width, height) {
   // Photo notes: text is only the caption strip (~20 % of height, capped 30–70 px)
   const usableH = noteType === "photo"
     ? Math.max(Math.min(height * 0.20, 70), 30)
-    : Math.max(height - 60, 0);
+    : Math.max(height - 2 * textInset(noteType), 0);
 
   const charsPerLine = Math.floor(usableW / charWidth);
   const lines        = Math.max(Math.floor(usableH / lineHeight), 1);

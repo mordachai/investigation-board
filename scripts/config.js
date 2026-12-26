@@ -42,7 +42,9 @@ export const LIST_STYLES = {
 /**
  * Single source of truth for the module's font list. `widthFactor` is the average
  * character width as a fraction of font size (used to estimate text-wrap capacity).
- * `custom: true` marks the four bundled @font-face webfonts that need to be
+ * `theme` limits a font to one board theme's font lists (see fontChoices() in helpers.js);
+ * without it the font is offered in every theme.
+ * `custom: true` marks the bundled @font-face webfonts that need to be
  * explicitly force-loaded via document.fonts.load() before PIXI can use them —
  * see MODULE_FONTS below and the `ready`/`init` hooks in main.js.
  * `file` (custom fonts only) is the module-relative asset path — used to embed the
@@ -55,17 +57,24 @@ export const LIST_STYLES = {
  * rendering for where this gets called.
  */
 export const FONTS = [
-  { name: "Rock Salt",            widthFactor: 0.72, custom: true, file: "rock_salt.ttf" },
-  { name: "Caveat",               widthFactor: 0.50, custom: true, file: "caveat.ttf" },
+  { name: "Rock Salt",            widthFactor: 0.72, custom: true, file: "rock_salt.ttf", theme: "classic" },
+  { name: "Caveat",               widthFactor: 0.50, custom: true, file: "caveat.ttf", theme: "classic", boost: 1.6 },
+  { name: "Kalam",                widthFactor: 0.50, custom: true, file: "kalam.ttf", theme: "classic", boost: 1.15 },
+  { name: "Gochi Hand",           widthFactor: 0.48, custom: true, file: "gochi_hand.ttf", theme: "classic", boost: 1.2 },
+  { name: "Typewriter Condensed", widthFactor: 0.45, custom: true, file: "typewcond_regular.otf", theme: "classic" },
+  { name: "IB Special Elite",     widthFactor: 0.68, custom: true, file: "SpecialElite-Regular.ttf", theme: "classic", label: "Special Elite" },
+  { name: "Orbitron",             widthFactor: 0.62, custom: true, file: "orbitron.ttf", theme: "scifi" },
+  { name: "Share Tech Mono",      widthFactor: 0.60, custom: true, file: "sharetechmono.ttf", theme: "scifi" },
+  { name: "Exo 2",                widthFactor: 0.54, custom: true, file: "exo2.ttf", theme: "scifi" },
+  { name: "Tektur",               widthFactor: 0.58, custom: true, file: "tektur.ttf", theme: "scifi" },
   { name: "Courier New",          widthFactor: 0.60, custom: false },
   { name: "Times New Roman",      widthFactor: 0.55, custom: false },
   { name: "Signika",              widthFactor: 0.55, custom: false },
   { name: "Arial",                widthFactor: 0.55, custom: false },
-  { name: "Typewriter Condensed", widthFactor: 0.45, custom: true, file: "typewcond_regular.otf" },
-  { name: "IB Special Elite",     widthFactor: 0.68, custom: true, file: "SpecialElite-Regular.ttf" },
-  { name: "Orbitron",             widthFactor: 0.62, custom: true, file: "orbitron.ttf" },
-  { name: "Share Tech Mono",      widthFactor: 0.60, custom: true, file: "sharetechmono.ttf" },
 ];
+
+/** How much larger a font is drawn than its size says (some handwriting is tiny for its size). */
+export const fontBoostOf = name => FONTS.find(f => f.name === name)?.boost ?? 1;
 
 /** Bundled custom webfonts that need explicit document.fonts.load() force-loading. */
 export const MODULE_FONTS = FONTS.filter(f => f.custom).map(f => f.name);
@@ -137,6 +146,11 @@ export const THEME_ASSETS = {
       index: 'modules/investigation-board/assets/note_index.webp',
     },
     docBackgrounds: DOC_BACKGROUNDS,
+    // On-board editor (note-writer.js): the photo's caption strip, and the sheet's outline
+    captionPaper: '#dadada',
+    writerAccent: '#ffffff',
+    // Circled words (circled-words.js); onTint: sticky colours the usual one is lost on
+    circle: { color: '#d3121f' },
     pinFolder: DEFAULT_PIN_FOLDER,
     stampFolder: DEFAULT_STAMP_FOLDER,
     stampTint: DEFAULT_STAMP_TINT,
@@ -170,6 +184,15 @@ export const THEME_ASSETS = {
     },
     pinFolder: 'modules/investigation-board/assets/themes/scifi/pins',
     stampFolder: 'modules/investigation-board/assets/themes/scifi/stamps',
+    // On-board editor (note-writer.js): the photo's caption strip, and the sheet's outline
+    captionPaper: '#0a1317',
+    writerAccent: '#39e6ff',
+    // Circled words (circled-words.js); onTint: sticky colours the usual one is lost on
+    circle: {
+      color: '#ff2bd6',
+      neon: true,
+      onTint: { '#ff66e8': '#2a1bff', '#ff5c5c': '#2a1bff' },
+    },
     // Amber fill with a thin magenta outline: reads like a neon sign on every holo
     // panel (the classic dark red disappears on them).
     stampTint: '#ffb000',

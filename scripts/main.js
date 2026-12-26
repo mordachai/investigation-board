@@ -1,6 +1,7 @@
 import { MODULE_ID, SOCKET_NAME, MODULE_FONTS } from "./config.js";
 import { registerBoardLayer } from "./canvas/board-layer.js";
 import { isBoardActive, boardNotes, getBoardLayer } from "./canvas/board.js";
+import { registerNoteWriter } from "./canvas/note-writer.js";
 import { registerSettings } from "./settings.js";
 import { CustomDrawing } from "./canvas/custom-drawing.js";
 import { CustomDrawingSheet } from "./apps/drawing-sheet.js";
@@ -271,6 +272,7 @@ Hooks.once("init", () => {
   registerSettings();
   registerCaseHooks();
   registerJournalClues();
+  registerNoteWriter();   // writing directly on a note
   registerTips();         // delayed, above-the-element tooltips (data-ib-tip)
   registerRevelation();   // revelation maps: veil, illustrations, what players can see
   registerMapsHooks();    // Case Files Scenes / Alternate Realities tabs live refresh

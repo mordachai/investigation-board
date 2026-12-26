@@ -1,7 +1,8 @@
-import { MODULE_ID, SOCKET_NAME, DOC_BACKGROUNDS } from "../config.js";
+import { MODULE_ID, SOCKET_NAME, DOC_BACKGROUNDS, fontBoostOf } from "../config.js";
 import { listItems, listStyleOf, toggleListItem, setListItemVisibility, nextListVisibility } from "../utils/list-note.js";
 import { socket, activeGlobalSounds, collaborativeUpdate } from "../utils/socket-handler.js";
 import { applyTapeEffectToElement, applyTapeEffectToSound } from "../utils/audio-utils.js";
+import { circleColor, circledHTML, drawRings, fromField } from "../utils/circled-words.js";
 import { getActiveTheme, resolveInk, openDocument, mediaModeOf } from "../utils/helpers.js";
 
 // v13 namespaced imports
@@ -48,8 +49,8 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
     const noteData = this.document.flags[MODULE_ID];
     const noteType = noteData?.type || "sticky";
     
-    // Use the note's font or fall back to Rock Salt
-    const font = noteData?.font || "Rock Salt";
+    // The note's font, or the world's like on the board
+    const font = noteData?.font || game.settings.get(MODULE_ID, "font") || "Rock Salt";
     const fontClass = font.toLowerCase().replace(/\s+/g, '-');
 
     // Determine the frame path for photo notes or background for others
@@ -71,7 +72,7 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
     const isGlobalActive = !!(audioPath && activeGlobalSounds.has(audioPath) && activeGlobalSounds.get(audioPath).playing);
     this.globalSoundActive = isGlobalActive;
 
-    const fontBoost = font === "Caveat" ? 1.25 : 1.0;
+    const fontBoost = 1 + (fontBoostOf(font) - 1) * 0.42;   // the preview needs less
 
     // Media label text — same mode detection as the canvas renderer
     const isVideoDisplay = mediaModeOf(noteData) === 'video';
@@ -92,7 +93,8 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
       const next = nextListVisibility(item.vis, listStyle);
       return {
         ...item,
-        marker: listStyle === "timeline" ? item.date
+        html: circledHTML(item.text),
+        marker: listStyle === "timeline" ? circledHTML(item.date)
           : listStyle === "numbered" ? (item.number ? `${item.number}.` : "")
           : listStyle === "bullets" ? "•" : "",
         visIcon: VIS[item.vis]?.icon ?? VIS.shown.icon,
@@ -106,10 +108,12 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
       isList,
       listStyle,
       listItems: listItemsCtx,
-      listTitle: isList ? (noteData?.title || "") : "",
+      listTitle: isList ? circledHTML(noteData?.title) : "",
       listFont: noteData?.font || game.settings.get(MODULE_ID, "font"),
       listBackground: isList ? (getActiveTheme().docBackgrounds?.whitepaper ?? DOC_BACKGROUNDS.whitepaper).path : "",
       text: noteData?.text || "",
+      textHTML: circledHTML(noteData?.text),
+      circleColor: circleColor(noteData),
       image: noteData?.image || "modules/investigation-board/assets/placeholder.webp",
       audioPath: audioPath,
       framePath: framePath,
@@ -321,6 +325,16 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
       });
     });
 
+    // Circles around the ((words)), again when the window is resized
+    const color = context.circleColor;
+    this.ringObserver?.disconnect();
+    this.ringObserver = new ResizeObserver(entries => entries.forEach(({ target }) => drawRings(target, color)));
+    html.querySelectorAll(".ib-editable-text, .ib-list-title, .ib-list-marker, .ib-list-text")
+      .forEach(el => {
+        drawRings(el, color);
+        this.ringObserver.observe(el);
+      });
+
     // Inline text editing
     this._bindInlineEditing(html);
 
@@ -347,6 +361,8 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
   _bindInlineEditing(html) {
     const editables = html.querySelectorAll(".ib-editable-text");
     editables.forEach(el => {
+      const color = circleColor(this.document.flags[MODULE_ID]);
+      el.addEventListener("input", () => drawRings(el, color));
       el.addEventListener("keydown", (ev) => {
         if ((ev.ctrlKey || ev.metaKey) && ev.key === "s") {
           ev.preventDefault();
@@ -358,13 +374,18 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
           el.blur();
         }
       });
-      el.addEventListener("blur", () => this._saveInlineText(el));
+      el.addEventListener("blur", async () => {
+        await this._saveInlineText(el);
+        if (document.activeElement === el) return;
+        el.innerHTML = circledHTML(this.document.flags[MODULE_ID]?.[el.dataset.field]);
+        drawRings(el, color);
+      });
       el.addEventListener("mousedown", (ev) => ev.stopPropagation());
     });
   }
 
   async _saveInlineText(el) {
-    const newText = el.innerText;
+    const newText = fromField(el.innerText);
     const field = el.dataset.field;
     const currentText = this.document.flags[MODULE_ID]?.[field] ?? "";
     if (newText === currentText) return;
@@ -380,6 +401,7 @@ export class NotePreviewer extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   async _onClose(options) {
+    this.ringObserver?.disconnect();
     if (this.tapeEffect) {
       this.tapeEffect.disconnect();
       this.tapeEffect = null;

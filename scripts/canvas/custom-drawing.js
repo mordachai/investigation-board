@@ -1,12 +1,14 @@
-import { MODULE_ID, SOCKET_NAME, VIDEO_EXTENSIONS, DEFAULT_STAMP_TINT, FONTS, DOC_BACKGROUNDS } from "../config.js";
+import { MODULE_ID, SOCKET_NAME, VIDEO_EXTENSIONS, DEFAULT_STAMP_TINT, FONTS, DOC_BACKGROUNDS, fontBoostOf } from "../config.js";
 import { listItems, listStyleOf, toggleListItem, setListItemVisibility } from "../utils/list-note.js";
 import { isBoardActive, getBoardLayer } from "./board.js";
 import { collaborativeUpdate, collaborativeDelete, socket, activeGlobalSounds, activeVideoBroadcasts } from "../utils/socket-handler.js";
 import { truncateText, resolvePinImage, getAvailablePinFiles, pickPinFileForDrawing, resolveStampImage, getAvailableStampFiles, getActiveTheme, resolveInk, openDocument, mediaModeOf } from "../utils/helpers.js";
+import { centredCircles, circleBoxes, circleColor, drawCircles, plainText } from "../utils/circled-words.js";
+import { afterPress, canWriteOn, writeOnNote } from "./note-writer.js";
 import { NotePreviewer } from "../apps/note-previewer.js";
 import { getEntry, canAddNote, addNotes, similarEntries, attachNotes } from "../utils/case-files.js";
 import { VideoPlayer } from "../apps/video-player.js";
-import { drawAllConnectionLines, beginConnectionFrom, resetPinConnectionState, updateIncomingConnections, isBoardHidden, isInheritedHidden, isUnderVeil } from "./connection-manager.js";
+import { drawAllConnectionLines, beginConnectionFrom, finishConnectionOn, isInConnectionMode, resetPinConnectionState, updateIncomingConnections, isBoardHidden, isInheritedHidden, isUnderVeil, followNote, requestGlobalRedraw } from "./connection-manager.js";
 
 // v13 namespaced imports
 const Drawing = foundry.canvas.placeables.Drawing;
@@ -215,6 +217,31 @@ export class CustomDrawing extends Drawing {
   }
 
   /**
+   * Where the note is on screen: its drag preview's place while it's being moved or
+   * resized, else its saved one. Pins and connection lines live outside the note, so they
+   * read this to stay on it during a drag.
+   */
+  get _livePlace() {
+    const preview = this._preview;
+    const doc = preview && ["dragging", "controls"].includes(preview.previewType)
+      ? preview.document : this.document;
+    const { x, y } = this._ibDragPos ?? doc;    // _ibDragPos: dragged by its pin
+    return { x, y, width: doc.shape.width, height: doc.shape.height };
+  }
+
+  /** The pin and lines move in the same frame as the note (or its drag preview). */
+  _refreshPosition() {
+    super._refreshPosition();
+    if (this.document.flags?.[MODULE_ID]?.type) followNote(this._original ?? this);
+  }
+
+  /** End of a drag (called on the preview): on a cancel, pin and lines go back. */
+  _onDragEnd() {
+    super._onDragEnd();
+    if (this.document.flags?.[MODULE_ID]?.type) requestGlobalRedraw();
+  }
+
+  /**
    * Override _refreshState to hide selection handles for all non-handout IB notes.
    * In v14, Drawing uses DrawingShapeControls (this.controls) for selection/resize handles.
    * _refreshFrame() was deprecated in v14 and no longer called automatically.
@@ -342,6 +369,14 @@ export class CustomDrawing extends Drawing {
     g.endFill();
   }
 
+  /** While a connection is being made, a press anywhere on the note is its other end. */
+  _onClickLeft(event) {
+    if (!this.document.flags?.[MODULE_ID]?.type || !isInConnectionMode()) return super._onClickLeft(event);
+    event.stopPropagation();
+    this._listSuppressUntil = Date.now() + 1000;     // that press doesn't tick a list item
+    finishConnectionOn(this);
+  }
+
   /**
    * A click (no drag) on a list item ticks it off for everyone. Delayed a little, so the
    * two clicks of a double-click (which opens the preview) don't tick it twice.
@@ -362,7 +397,9 @@ export class CustomDrawing extends Drawing {
   }
 
   /**
-   * Override double-click to open the larger preview instead of the edit sheet.
+   * Double-click writes on a note with text of its own (note-writer.js), and opens the
+   * others: the player for a video, the preview for the rest. The text notes' preview is
+   * in the context menu (View).
    */
   _onClickLeft2(event) {
     // A double-click on a list item doesn't tick it (see _onUnclickLeft)
@@ -370,8 +407,10 @@ export class CustomDrawing extends Drawing {
     this._listToggleTimer = null;
     this._listSuppressUntil = Date.now() + 400;
     const noteData = this.document.flags?.[MODULE_ID];
+    if (noteData?.type) event.stopPropagation();   // or the board sees a double-click too
     if (noteData?.type === "pin") return;
     if (noteData?.type) {
+      if (canWriteOn(noteData)) return afterPress(() => writeOnNote(this));
       // Route video media notes to VideoPlayer, everything else to NotePreviewer
       if (noteData.type === "media" && mediaModeOf(noteData) === "video" && noteData.videoPath) {
         new VideoPlayer(this.document).render(true);
@@ -530,7 +569,7 @@ export class CustomDrawing extends Drawing {
         connections.forEach((conn, i) => {
           const targetDrawing = getBoardLayer()?.get(conn.targetId);
           const targetFlags = targetDrawing?.document.flags[MODULE_ID];
-          const rawText = (targetFlags?.text || targetFlags?.title || '')
+          const rawText = plainText(targetFlags?.text || targetFlags?.title)
             .replace(/<[^>]*>/g, '').trim();
           const targetLabel = rawText.slice(0, 22) || `Note (${conn.targetId.slice(0, 6)}…)`;
 
@@ -1338,7 +1377,7 @@ export class CustomDrawing extends Drawing {
     // sprites from scratch: each layout reuses whatever sprites it finds, so leftovers
     // would keep the old layout's shadow and stacking (a polaroid drawn over its photo).
     if (this._ibLayoutType && this._ibLayoutType !== noteData.type) {
-      for (const key of ["bgShadow", "bgSprite", "photoImageSprite", "photoMask", "noteText", "stampSprite"]) {
+      for (const key of ["bgShadow", "bgSprite", "photoImageSprite", "photoMask", "noteText", "circleMarks", "stampSprite"]) {
         const sprite = this[key];
         if (!sprite) continue;
         sprite.parent?.removeChild(sprite);
@@ -1456,7 +1495,7 @@ export class CustomDrawing extends Drawing {
         const font = noteData.font || game.settings.get(MODULE_ID, "font");
         const defaultFontSize = isVideoDisplay ? 25 : 18;
         const baseFontSize = noteData.fontSize ?? defaultFontSize;
-        const fontBoost = font === "Caveat" ? 1.6 : 1.0;
+        const fontBoost = fontBoostOf(font);
         const fontSize = (drawingWidth / 400) * baseFontSize * fontBoost;
 
         // Label geometry: VHS label is wider and sits higher than a cassette label
@@ -1796,7 +1835,7 @@ export class CustomDrawing extends Drawing {
     const bgImage = isPhoto ? themeBackgrounds.photo
                   : isIndex ? themeBackgrounds.index
                   : themeBackgrounds.sticky;
-    
+
     if (!this.bgSprite) {
       this.bgSprite = new PIXI.Sprite();
       this.shape.addChild(this.bgSprite);
@@ -1933,7 +1972,7 @@ export class CustomDrawing extends Drawing {
     const font = noteData.font || game.settings.get(MODULE_ID, "font");
     const defaultFontSize = isIndex ? 9 : game.settings.get(MODULE_ID, "baseFontSize");
     const baseFontSize = noteData.fontSize || defaultFontSize;
-    const fontBoost = font === "Caveat" ? 1.6 : 1.0;
+    const fontBoost = fontBoostOf(font);
     const fontSize = (settingsWidth / 200) * baseFontSize * fontBoost;
     const textStyle = new PIXI.TextStyle({
       fontFamily: font,
@@ -1943,7 +1982,7 @@ export class CustomDrawing extends Drawing {
       wordWrapWidth: width - 2, // Uses document shape width — scaling adds more wrap space
       align: "center",
     });
-    const truncatedText = truncateText(noteData.text || "Default Text", font, noteData.type, fontSize, width, height);
+    const truncatedText = truncateText(plainText(noteData.text) || "Default Text", font, noteData.type, fontSize, width, height);
     if (!this.noteText || this.noteText.destroyed) {
       this.noteText = new PIXI.Text(truncatedText, textStyle);
       this.noteText.anchor.set(0.5);
@@ -1957,9 +1996,21 @@ export class CustomDrawing extends Drawing {
       // Offset scales with height so caption stays anchored in the white strip at any note size
       const photoTextOffset = height * (25 / 290);
       this.noteText.position.set(width / 2, isPhoto ? height - photoTextOffset : height / 2);
+      this._drawCircledWords(centredCircles(noteData.text, truncatedText, textStyle), fontSize);
     }
 
     await this._loadStampTexture(noteData);
+  }
+
+  /** Circles around words of `noteText`; boxes are relative to its centre. */
+  _drawCircledWords(boxes, fontSize) {
+    if (!boxes.length && !this.circleMarks) return;
+    if (!this.circleMarks || this.circleMarks.destroyed) {
+      this.circleMarks = new PIXI.Graphics();
+      this.shape.addChild(this.circleMarks);
+    }
+    this.circleMarks.clear();
+    drawCircles(this.circleMarks, boxes, this.noteText.position, fontSize, circleColor(this.document.flags[MODULE_ID]));
   }
 
   /**
@@ -2032,13 +2083,17 @@ export class CustomDrawing extends Drawing {
     const font = noteData.font || game.settings.get(MODULE_ID, "font");
     const ink = resolveInk(noteData.textColor);
     const style = listStyleOf(noteData);
-    const items = listItems(noteData);
-    const title = String(noteData.title ?? "").trim();
+    // Drawn without the marks of circled words; `marked` keeps them for the circles
+    const items = listItems(noteData).map(item => ({
+      ...item, date: plainText(item.date), text: plainText(item.text), marked: item.text, markedDate: item.date,
+    }));
+    const markedTitle = String(noteData.title ?? "").trim();
+    const title = plainText(markedTitle);
 
     // Same size scale as index cards: anchored to the index width setting, not the
     // note's own width, so scaling the note gives room without changing the text size.
     const refW = game.settings.get(MODULE_ID, "indexNoteWidth") || 600;
-    const fontBoost = font === "Caveat" ? 1.6 : 1.0;
+    const fontBoost = fontBoostOf(font);
     const nominal = (refW / 200) * (noteData.fontSize || 9) * fontBoost;
 
     const marginX = Math.round(W * 0.05);
@@ -2119,6 +2174,10 @@ export class CustomDrawing extends Drawing {
       }
     }
 
+    const circles = new PIXI.Graphics();
+    const fadedCircles = new PIXI.Graphics();     // GM view of hidden items
+    fadedCircles.alpha = 0.35;
+
     // Title
     let y = top;
     if (L.titleM) {
@@ -2126,6 +2185,8 @@ export class CustomDrawing extends Drawing {
       titleText.anchor.set(0.5, 0);
       titleText.position.set(W / 2, y);
       this.listContainer.addChild(titleText);
+      drawCircles(circles, circleBoxes(markedTitle, title, L.titleStyle),
+        { x: (W - L.titleM.width) / 2, y }, L.size * 1.35, circleColor(noteData));
       y += L.titleH;
     }
 
@@ -2152,6 +2213,9 @@ export class CustomDrawing extends Drawing {
           date.position.set(marginX + L.dateW, y + lineH * 0.05);   // smaller font, same first line
           date.alpha = markAlpha;
           this.listContainer.addChild(date);
+          const { width } = L.dateMetrics[i];
+          drawCircles(markAlpha < 1 ? fadedCircles : circles, circleBoxes(item.markedDate, item.date, L.dateStyle),
+            { x: marginX + L.dateW - width, y: date.y }, L.size * 0.9, circleColor(noteData));
         }
         // Undated lines (no "|") get a small dot
         dots.push([y + lineH / 2, L.size * (item.dated ? 0.22 : 0.12), markAlpha]);
@@ -2195,6 +2259,8 @@ export class CustomDrawing extends Drawing {
         text.position.set(textX, y);
         text.alpha = textAlpha;
         this.listContainer.addChild(text);
+        drawCircles(faded ? fadedCircles : circles, circleBoxes(item.marked, item.text, L.bodyStyle),
+          text.position, L.size, circleColor(noteData));
       }
 
       // Done (bullets, numbers, timeline): a line through the whole item, marker included
@@ -2238,7 +2304,7 @@ export class CustomDrawing extends Drawing {
       }
       this.listContainer.addChild(railLine);
     }
-    this.listContainer.addChild(marks);
+    this.listContainer.addChild(marks, circles, fadedCircles);
 
     if (shown < items.length) {
       const more = new PIXI.Text(`+${items.length - shown} more`, L.markerStyle);
@@ -2257,16 +2323,15 @@ export class CustomDrawing extends Drawing {
   /**
    * Center point of this note's pin, in world coordinates. Single source of truth for
    * pin placement — consumed by connection-line drawing, updatePins(), and pin-drag.
-   * @param {number} [x] - Override for this.document.x (used for live drag previews
-   *   before the position is committed to the document).
-   * @param {number} [y] - Override for this.document.y.
+   * Follows the note during a drag (see _livePlace).
    */
-  _getPinPosition(x = this.document.x, y = this.document.y) {
+  _getPinPosition() {
+    const { x, y, width, height } = this._livePlace;
     const noteData = this.document.flags[MODULE_ID];
     if (!noteData) return { x, y };
 
-    const noteWidth = this.document.shape.width || 200;
-    const noteHeight = this.document.shape.height || 200;
+    const noteWidth = width || 200;
+    const noteHeight = height || 200;
 
     if (noteData.type === "pin") {
       return {
@@ -2298,14 +2363,14 @@ export class CustomDrawing extends Drawing {
    * "pin"-type notes are just a single dot with no meaningful sides, so they always
    * resolve to their center regardless of which anchor was requested/stored — keeps
    * them visually identical to _getPinPosition() in every render/hit-test path.
+   * Follows the note during a drag (see _livePlace).
    * @param {"top"|"right"|"bottom"|"left"} anchor
-   * @param {number} [x] - Override for this.document.x (drag preview).
-   * @param {number} [y] - Override for this.document.y.
    */
-  _getAnchorPosition(anchor, x = this.document.x, y = this.document.y) {
+  _getAnchorPosition(anchor) {
+    const { x, y, width, height } = this._livePlace;
     const noteData = this.document.flags[MODULE_ID];
-    const w = this.document.shape.width || 40;
-    const h = this.document.shape.height || 40;
+    const w = width || 40;
+    const h = height || 40;
     if (noteData?.type === "pin") {
       return { x: x + w / 2, y: y + h / 2 };
     }
