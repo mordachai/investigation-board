@@ -73,6 +73,8 @@ export class BatchEditDialog extends HandlebarsApplicationMixin(ApplicationV2) {
       radio.addEventListener('change', () => this._syncScopeUI());
     });
     html.querySelector('[name="scopeType"]')?.addEventListener('change', () => this._updatePreview());
+    // Nothing selected: start on every note instead of on none
+    if (!this._selectedNotes().length) html.querySelector('input[name="scope"][value="all"]').checked = true;
     this._syncScopeUI();
 
     // ── Pin colour swatches ────────────────────────────────────────────────────
@@ -112,6 +114,20 @@ export class BatchEditDialog extends HandlebarsApplicationMixin(ApplicationV2) {
     html.querySelector('#ib-batch-cancel')?.addEventListener('click', () => this.close());
 
     this._updatePreview();
+  }
+
+  // Notes can be selected while the dialog is open
+  #selectionHook = null;
+
+  _onFirstRender(context, options) {
+    super._onFirstRender(context, options);
+    const update = foundry.utils.debounce(() => { if (this.rendered) this._updatePreview(); }, 50);
+    this.#selectionHook = Hooks.on('controlDrawing', update);
+  }
+
+  _onClose(options) {
+    super._onClose(options);
+    Hooks.off('controlDrawing', this.#selectionHook);
   }
 
   // ──────────────────────────────────────────────────────────────────────────────
@@ -185,9 +201,11 @@ export class BatchEditDialog extends HandlebarsApplicationMixin(ApplicationV2) {
       ? ` · <strong>${connCount}</strong> connection${connCount !== 1 ? 's' : ''}`
       : '';
 
-    el.innerHTML = targets.length
-      ? `Will affect ${nLabel}${pinPart}${connPart}`
-      : `<em>No notes match this scope.</em>`;
+    const changing = this.#pinColor !== null || this.#connColor !== null;
+    this.element.querySelector('#ib-batch-apply').disabled = !targets.length || !changing;
+    el.innerHTML = !targets.length ? `<em>No notes match this scope.</em>`
+      : changing ? `Will affect ${nLabel}${pinPart}${connPart}`
+      : `${nLabel} · <em>pick a pin or yarn color</em>`;
   }
 
   // ──────────────────────────────────────────────────────────────────────────────

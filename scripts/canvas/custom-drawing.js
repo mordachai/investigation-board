@@ -1,14 +1,15 @@
-import { MODULE_ID, SOCKET_NAME, VIDEO_EXTENSIONS, DEFAULT_STAMP_TINT, FONTS, DOC_BACKGROUNDS, fontBoostOf } from "../config.js";
+import { MODULE_ID, SOCKET_NAME, VIDEO_EXTENSIONS, DEFAULT_STAMP_TINT, DOC_BACKGROUNDS, fontBoostOf } from "../config.js";
+import { cleanDocHtml, docBodyStyle, docLayout } from "../utils/doc-text.js";
 import { listItems, listStyleOf, toggleListItem, setListItemVisibility } from "../utils/list-note.js";
 import { isBoardActive, getBoardLayer } from "./board.js";
 import { collaborativeUpdate, collaborativeDelete, socket, activeGlobalSounds, activeVideoBroadcasts } from "../utils/socket-handler.js";
-import { truncateText, resolvePinImage, getAvailablePinFiles, pickPinFileForDrawing, resolveStampImage, getAvailableStampFiles, getActiveTheme, resolveInk, openDocument, mediaModeOf } from "../utils/helpers.js";
+import { truncateText, resolvePinImage, getAvailablePinFiles, pickPinFileForDrawing, resolveStampImage, getAvailableStampFiles, getActiveTheme, resolveInk, openDocument, mediaModeOf, showContextMenu } from "../utils/helpers.js";
 import { centredCircles, circleBoxes, circleColor, drawCircles, plainText } from "../utils/circled-words.js";
 import { afterPress, canWriteOn, writeOnNote } from "./note-writer.js";
 import { NotePreviewer } from "../apps/note-previewer.js";
 import { getEntry, canAddNote, addNotes, similarEntries, attachNotes } from "../utils/case-files.js";
 import { VideoPlayer } from "../apps/video-player.js";
-import { drawAllConnectionLines, beginConnectionFrom, finishConnectionOn, isInConnectionMode, resetPinConnectionState, updateIncomingConnections, isBoardHidden, isInheritedHidden, isUnderVeil, followNote, requestGlobalRedraw } from "./connection-manager.js";
+import { drawAllConnectionLines, beginConnectionFrom, finishConnectionOn, isInConnectionMode, resetPinConnectionState, updateIncomingConnections, hasConnections, isBoardHidden, isInheritedHidden, isUnderVeil, followNote, requestGlobalRedraw } from "./connection-manager.js";
 
 // v13 namespaced imports
 const Drawing = foundry.canvas.placeables.Drawing;
@@ -482,8 +483,6 @@ export class CustomDrawing extends Drawing {
     const menu = document.createElement('div');
     menu.classList.add('ib-context-menu');
     menu.style.position = 'fixed';
-    menu.style.top = `${y}px`;
-    menu.style.left = `${x}px`;
     menu.style.zIndex = '10000';
 
     if (noteData.type === "pin") {
@@ -567,8 +566,7 @@ export class CustomDrawing extends Drawing {
 
       if (connections.length > 0) {
         connections.forEach((conn, i) => {
-          const targetDrawing = getBoardLayer()?.get(conn.targetId);
-          const targetFlags = targetDrawing?.document.flags[MODULE_ID];
+          const targetFlags = this.document.parent.drawings.get(conn.targetId)?.flags[MODULE_ID];   // on any level
           const rawText = plainText(targetFlags?.text || targetFlags?.title)
             .replace(/<[^>]*>/g, '').trim();
           const targetLabel = rawText.slice(0, 22) || `Note (${conn.targetId.slice(0, 6)}…)`;
@@ -657,7 +655,7 @@ export class CustomDrawing extends Drawing {
       }
 
       // Remove All Connections (only shown when there are some)
-      if (connections.length > 0) {
+      if (hasConnections(this.document)) {
         const removeAllOption = document.createElement('div');
         removeAllOption.innerHTML = '<i class="fas fa-cut"></i> Remove All Connections';
         removeAllOption.classList.add('ib-context-menu-item', 'ib-context-menu-item-danger');
@@ -711,6 +709,8 @@ export class CustomDrawing extends Drawing {
         menu.appendChild(convertOption);
       });
 
+      this._addLevelsMenu(menu);
+
       const sep3 = document.createElement('div');
       sep3.classList.add('ib-context-separator');
       menu.appendChild(sep3);
@@ -732,7 +732,7 @@ export class CustomDrawing extends Drawing {
       };
       menu.appendChild(deleteOption);
 
-      document.body.appendChild(menu);
+      showContextMenu(menu, x, y);
       const closeMenu = (e) => {
         if (!menu.contains(e.target)) {
           menu.remove();
@@ -956,6 +956,7 @@ export class CustomDrawing extends Drawing {
         await this.document.update({ hidden: !isHidden });
       };
       menu.appendChild(toggleVisOption);
+      this._addLevelsMenu(menu);
 
       // A note made before its asset was in Case Files: put it in (with the other
       // selected notes, when this one is selected), so it reveals with its entry.
@@ -1133,9 +1134,9 @@ export class CustomDrawing extends Drawing {
       menu.appendChild(stampItem);
     }
 
-    menu.appendChild(removeConnectionsOption);
+    if (hasConnections(this.document)) menu.appendChild(removeConnectionsOption);
     menu.appendChild(deleteOption);
-    document.body.appendChild(menu);
+    showContextMenu(menu, x, y);
 
     // Close menu when clicking elsewhere or scrolling
     const closeMenu = (e) => {
@@ -1534,7 +1535,6 @@ export class CustomDrawing extends Drawing {
     if (noteData.type === "document") {
       const docW = this.document.shape.width || 595;
       const docH = this.document.shape.height || 842;
-      const MARGIN = Math.round(docW * 0.105);
 
       // Destroy photo sprite if present from a previous type
       if (this.photoImageSprite) {
@@ -1587,18 +1587,16 @@ export class CustomDrawing extends Drawing {
       // Text setup
       const font = noteData.font || game.settings.get(MODULE_ID, "font");
       const textColor = resolveInk(noteData.textColor);
-      const titleFontSize = Math.round((docW / 595) * 28);
-      const bodyFontSize = Math.round((docW / 595) * Math.max(8, noteData.fontSize || 14));
-      const titleAreaHeight = titleFontSize * 3; // space reserved for the title zone
+      const titleStr = noteData.title || "";
+      const layout = docLayout({ width: docW, height: docH, fontSize: noteData.fontSize, hasTitle: !!titleStr });
 
       // Title
-      const titleStr = noteData.title || "";
       const titleStyle = new PIXI.TextStyle({
         fontFamily: font,
-        fontSize: titleFontSize,
+        fontSize: layout.titleFontSize,
         fill: textColor,
         wordWrap: true,
-        wordWrapWidth: docW - MARGIN * 2,
+        wordWrapWidth: layout.bodyWidth,
         align: "center",
       });
       if (!this.docTitleText || this.docTitleText.destroyed) {
@@ -1611,47 +1609,13 @@ export class CustomDrawing extends Drawing {
       }
       this.docTitleText.anchor.set(0.5, 0);
       this.docTitleText.visible = !!titleStr;
-      this.docTitleText.position.set(docW / 2, MARGIN);
+      this.docTitleText.position.set(docW / 2, layout.margin);
 
-      // Body (HTMLText so bold/italic/alignment from journal pages are preserved)
-      const bodyStr = noteData.text || "";
-      // HTMLTextStyle (not TextStyle) sets the SVG foreignObject width so <p> blocks wrap.
-      // tagStyles locks the selected font on every inline tag — without this, <b> falls
-      // back to the browser default bold font instead of inheriting the note's font.
-      const HTMLTextStyle = PIXI.HTMLTextStyle ?? PIXI.TextStyle;
-      const tagFont = { fontFamily: font };
-      const bodyStyle = new HTMLTextStyle({
-        fontFamily: font,
-        fontSize: bodyFontSize,
-        fill: textColor,
-        wordWrap: true,
-        wordWrapWidth: docW - MARGIN * 2,
-        align: "left",
-        tagStyles: {
-          b:      { ...tagFont, fontWeight: 'bold' },
-          strong: { ...tagFont, fontWeight: 'bold' },
-          i:      { ...tagFont, fontStyle: 'italic' },
-          em:     { ...tagFont, fontStyle: 'italic' },
-          u:      tagFont,
-          s:      tagFont,
-          strike: tagFont,
-          span:   tagFont,
-          p:      tagFont,
-        },
-      });
-      // Embed the actual font file into the SVG this style will generate. Without
-      // this, the rasterized SVG has no @font-face of its own — it renders in total
-      // isolation from the page (confirmed: opening the data-URI directly in a new
-      // tab shows the same broken result as on the note) and silently falls back to
-      // a generic font, which needs a different amount of vertical space than what
-      // was measured using the real font a moment earlier — the mismatch gets clipped
-      // with no error. loadFont() caches by URL internally, so this is cheap after
-      // the first call for a given font. Non-custom (system/web-safe) fonts don't
-      // need this — the browser already has them regardless of embedding.
-      const fontDef = FONTS.find(f => f.name === font);
-      if (fontDef?.file) {
-        await bodyStyle.loadFont(`modules/${MODULE_ID}/assets/fonts/${fontDef.file}`);
-      }
+      // Body (HTMLText so bold/italic/alignment from journal pages are preserved). Cleaned
+      // here too: notes made up to 6.2.0 kept the journal's own fonts, which the drawn image
+      // doesn't have, so their text was measured in one font, drawn in another and cut off.
+      const bodyStr = cleanDocHtml(noteData.text);
+      const bodyStyle = await docBodyStyle({ font, color: textColor, layout });
       if (!this.docBodyText || this.docBodyText.destroyed) {
         this.docBodyText = new PIXI.HTMLText(bodyStr, bodyStyle);
         this.docBodyText.anchor.set(0, 0);
@@ -1683,7 +1647,7 @@ export class CustomDrawing extends Drawing {
       this.docBodyText.maxHeight = 8000;
       this.docBodyText.anchor.set(0, 0);
       this.docBodyText.visible = true;
-      this.docBodyText.position.set(MARGIN, MARGIN + (titleStr ? titleAreaHeight + 20 : 0));
+      this.docBodyText.position.set(layout.margin, layout.bodyTop);
 
       // PIXI.HTMLText's texture regeneration is async (rasterizes via a data-URI
       // <img>) and its own _render() loop fires it without awaiting it — a stale-
@@ -1698,8 +1662,16 @@ export class CustomDrawing extends Drawing {
       // call's handler and that promise never resolves. Waiting forever left the note's
       // sprite update "running" for good, and every later change (stamp, text, ink)
       // only queued behind it until the page was reloaded.
+      const body = this.docBodyText;
+      const drawBody = async () => {
+        await body.updateText(false);
+        // PIXI hands the picture over without waiting for it: once ready, upload it again,
+        // or the note can stay blank until its next change.
+        await body.source?.decode().catch(() => {});
+        if (!body.destroyed) body.texture?.baseTexture?.update();
+      };
       await Promise.race([
-        this.docBodyText.updateText(false),
+        drawBody(),
         new Promise(resolve => setTimeout(resolve, 1500)),
       ]);
 
@@ -2383,8 +2355,41 @@ export class CustomDrawing extends Drawing {
   }
 
   /**
-   * Convert this pin-only note into a different note type, keeping connections and linkedObject.
+   * "Levels" submenu (GM, scenes with two or more Scene Levels): show the note, or every
+   * selected note when this one is selected, on one level or on all of them.
    */
+  _addLevelsMenu(menu) {
+    const levels = canvas.scene?.levels?.sorted ?? [];
+    if (!game.user.isGM || levels.length < 2) return;
+    const levelsItem = document.createElement('div');
+    levelsItem.classList.add('ib-context-menu-item', 'ib-has-submenu');
+    levelsItem.innerHTML = '<i class="fa-solid fa-stairs"></i><span style="flex:1">Levels</span><span class="ib-menu-value"></span><i class="fas fa-caret-right"></i>';
+    const submenu = document.createElement('div');
+    submenu.classList.add('ib-submenu');
+    levelsItem.appendChild(submenu);
+
+    const current = this.document.levels;
+    levelsItem.querySelector(".ib-menu-value").textContent = !current.size ? "All"
+      : levels.filter(l => current.has(l.id)).map(l => l.name).join(", ");
+    const add = (label, ids, active) => {
+      const item = document.createElement('div');
+      item.classList.add('ib-context-menu-item');
+      item.classList.toggle('ib-active', active);
+      item.innerHTML = '<i class="fa-solid fa-stairs"></i> ';
+      item.append(label);   // text node: level names are never parsed as HTML
+      item.onclick = async (e) => {
+        e.stopPropagation();
+        menu.remove();
+        const notes = this.controlled ? (getBoardLayer()?.controlled ?? []) : [this];
+        await canvas.scene.updateEmbeddedDocuments("Drawing", notes.map(n => ({ _id: n.document.id, levels: ids })));
+      };
+      submenu.appendChild(item);
+    };
+    add("All Levels", [], !current.size);
+    for (const level of levels) add(level.name, [level.id], current.has(level.id));
+    menu.appendChild(levelsItem);
+  }
+
   /**
    * Convert this pin-only note into a different note type.
    * Deletes the pin and creates a fresh note of the target type at the same position,
@@ -2404,7 +2409,7 @@ export class CustomDrawing extends Drawing {
     // pin and its connections are touched.
     // createNote() handles all dimensions, fill, defaults, and opens the edit sheet.
     const { createNote } = await import("../utils/creation-utils.js");
-    const newDoc = await createNote(targetType, { x: savedX, y: savedY });
+    const newDoc = await createNote(targetType, { x: savedX, y: savedY, levels: this.document.levels });
 
     if (!newDoc?.id) {
       ui.notifications.error("Investigation Board: Could not create replacement note — conversion aborted.");

@@ -1,7 +1,8 @@
-import { MODULE_ID, FONTS, NOTE_TYPE_LABELS } from "../config.js";
+import { MODULE_ID, NOTE_TYPE_LABELS } from "../config.js";
 import { BOARD_LAYER, isBoardActive, boardNotes } from "../canvas/board.js";
 import { getActorDisplayName, getEffectiveScale, getActiveTheme, getDefaultInk } from "./helpers.js";
 import { plainText } from "./circled-words.js";
+import { cleanDocHtml, paginateDocHtml, readableHtml } from "./doc-text.js";
 import { collaborativeCreate, collaborativeCreateMany, collaborativeUpdate } from "./socket-handler.js";
 import { getEntry, findEntryBySource } from "./case-files.js";
 
@@ -15,54 +16,10 @@ export function stripHtml(html) {
   const withBreaks = html
     .replace(/<\/p>\s*<p[^>]*>/gi, '\n\n')
     .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/?(h[1-6]|li|div|blockquote|tr)[^>]*>/gi, '\n');
+    .replace(/<\/?(h[1-6]|li|div|section|blockquote|tr)[^>]*>/gi, '\n');
   const div = document.createElement('div');
   div.innerHTML = withBreaks;
   return (div.textContent || div.innerText || '').replace(/\n{3,}/g, '\n\n').trim();
-}
-
-/**
- * Converts journal page HTML into PIXI.HTMLText-safe markup.
- * Keeps bold, italic, underline, strikethrough, paragraph breaks, and text alignment.
- * Converts headings, blockquotes, and list items into supported equivalents.
- * @param {string} html
- * @returns {string}
- */
-function sanitizeForPixiHtml(html) {
-  if (!html) return "";
-  // <p> block elements work correctly when HTMLTextStyle is used — it sets the
-  // SVG foreignObject width so block content wraps within the note margin.
-  // text-align is preserved on <p> tags for justification support.
-  let s = html
-    // headings → bold paragraph
-    .replace(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/gi, '<p><b>$1</b></p>')
-    // blockquotes → italic paragraph
-    .replace(/<blockquote[^>]*>([\s\S]*?)<\/blockquote>/gi, '<p><i>$1</i></p>')
-    // list items → bullet paragraph
-    .replace(/<li[^>]*>([\s\S]*?)<\/li>/gi, '<p>• $1</p>')
-    // strip list wrappers
-    .replace(/<\/?(ul|ol)[^>]*>/gi, '')
-    // figure captions → italic paragraph
-    .replace(/<figcaption[^>]*>([\s\S]*?)<\/figcaption>/gi, '<p><i>$1</i></p>')
-    // preserve only text-align from <p> style attributes, strip everything else
-    .replace(/<p([^>]*)>/gi, (_, attrs) => {
-      const m = attrs.match(/text-align\s*:\s*(left|center|right|justify)/i);
-      return m ? `<p style="text-align:${m[1]}">` : '<p>';
-    })
-    // remove images, figures, links (keep text), table structure
-    .replace(/<img[^>]*\/?>/gi, '')
-    .replace(/<\/?figure[^>]*>/gi, '')
-    .replace(/<a[^>]*>([\s\S]*?)<\/a>/gi, '$1')
-    .replace(/<td[^>]*>([\s\S]*?)<\/td>/gi, '$1 ')
-    .replace(/<tr[^>]*>([\s\S]*?)<\/tr>/gi, '<p>$1</p>')
-    .replace(/<\/?(?:table|thead|tbody|tfoot|th|caption)[^>]*>/gi, '')
-    // strip div/section wrappers
-    .replace(/<\/?(div|section|article)[^>]*>/gi, '');
-
-  // Strip non-whitelisted tags; <p> is included so text-align survives
-  s = s.replace(/<(?!\/?(?:b|strong|i|em|u|s|strike|br|p|span|font)\b)[^>]+>/gi, '');
-
-  return s.trim();
 }
 
 /** Returns a random cassette sprite path for an audio media note, honoring the active board theme. */
@@ -104,6 +61,17 @@ export function getNoteDimensions(noteType) {
 }
 
 /**
+ * A note's document name: its text (its title, for document and list notes), so it can be
+ * told apart in the sidebar and the edit window. Players see it: it must never keep text
+ * the note no longer shows (a withheld name, a secret).
+ */
+export function noteName(flags) {
+  const text = ["document", "list"].includes(flags.type) ? flags.title
+    : ["handout", "pin"].includes(flags.type) ? "" : flags.text;
+  return plainText(text).trim() || NOTE_TYPE_LABELS[flags.type] || "";
+}
+
+/**
  * Assembles the Drawing creation payload skeleton shared by every "create a note"
  * helper: author, shape, stroke (always invisible), lock state, and flag wrapping.
  * Callers supply the parts that actually vary between note types/sources.
@@ -116,13 +84,8 @@ export function getNoteDimensions(noteType) {
  * @param {number} opts.fillAlpha
  * @param {object} opts.flags - Contents of flags[MODULE_ID] (type, text, etc.)
  */
-function buildNoteCreateData({ x, y, width, height, fillColor, fillAlpha, flags }) {
-  // Mirror text (or title, for document notes) into the top-level `name` field so the
-  // note is identifiable by content in Foundry's Drawings sidebar list instead of
-  // showing a raw ID. Handout/pin have no text field — fall back to the type label.
-  const name = plainText(["document", "list"].includes(flags.type) ? flags.title : flags.text).trim()
-    || NOTE_TYPE_LABELS[flags.type]
-    || "";
+function buildNoteCreateData({ x, y, width, height, fillColor, fillAlpha, flags, name: givenName = "" }) {
+  const name = givenName || noteName(flags);
 
   return {
     type: "r",
@@ -157,10 +120,10 @@ function otherFrame(type) {
   return type === "photo" ? "handout" : type === "handout" ? "photo" : null;
 }
 
-/** Handout size for an image: its natural size, capped at 500px on the long side. */
+/** Handout size for an image (none = the stand-in the board draws): its natural size, capped at 500px on the long side. */
 async function handoutSize(image) {
   try {
-    const texture = await PIXI.Assets.load(image);
+    const texture = await PIXI.Assets.load(image || "modules/investigation-board/assets/newhandout.webp");
     if (texture?.width && texture?.height) {
       const cap = Math.min(1, 500 / texture.width, 500 / texture.height);
       return { width: Math.round(texture.width * cap), height: Math.round(texture.height * cap) };
@@ -190,7 +153,7 @@ function photoCaption(flags) {
  */
 async function reframe(flags, frame, { x, y, width, height }, scale = 1) {
   const size = frame === "handout"
-    ? await handoutSize(flags.image || "modules/investigation-board/assets/newhandout.webp")
+    ? await handoutSize(flags.image)
     : getNoteDimensions("photo");
   const changes = { type: frame };
   if (frame === "photo") {
@@ -250,7 +213,7 @@ export async function swapNoteFrame(drawingDoc) {
  * @param {boolean} [options.write]  Starts empty, its creator writing on it instead of in the
  *                                   edit dialog (note-writer.js)
  */
-export async function createNote(noteType, { x = null, y = null, mediaMode = "audio", write = false } = {}) {
+export async function createNote(noteType, { x = null, y = null, mediaMode = "audio", write = false, levels = null } = {}) {
   const scene = canvas.scene;
   if (!scene) {
     console.error("Cannot create note: No active scene.");
@@ -337,7 +300,7 @@ export async function createNote(noteType, { x = null, y = null, mediaMode = "au
     }
   }
 
-  const created = await collaborativeCreate(buildNoteCreateData({
+  const createData = buildNoteCreateData({
     x: finalX,
     y: finalY,
     width, height,
@@ -349,7 +312,9 @@ export async function createNote(noteType, { x = null, y = null, mediaMode = "au
       linkedObject: "",
       ...extraFlags
     },
-  }), { skipAutoOpen: write || noteType === "pin", ibWrite: write });
+  });
+  if (levels) createData.levels = [...levels];
+  const created = await collaborativeCreate(createData, { skipAutoOpen: write || noteType === "pin", ibWrite: write });
 
   // Make sure the select tool is active so the user can immediately move the note
   if (isBoardActive() && game.activeTool !== "select") {
@@ -952,7 +917,7 @@ export async function createTextIndexFromPage(page, { x: dropX = null, y: dropY 
   const scene = canvas.scene;
   if (!scene) { ui.notifications.error("Cannot create note: No active scene."); return; }
 
-  const body = stripHtml(page.text?.content || "");
+  const body = stripHtml(readableHtml(page.text?.content));
   const text = page.name ? `${page.name}\n\n${body}` : body;
 
   const { width: indexW, height: indexH } = getNoteDimensions("index");
@@ -977,158 +942,6 @@ export async function createTextIndexFromPage(page, { x: dropX = null, y: dropY 
 
 }
 
-// Rock Salt is the font the char-budget below was actually measured against
-// (see splitHtmlIntoDocPages docstring) — every other font's width factor is
-// expressed relative to it.
-const DOC_PAGE_CALIBRATION_FONT = "Rock Salt";
-
-/**
- * Splits sanitized PIXI.HTMLText markup into page-sized chunks.
- *
- * Uses a character-count heuristic. Two distinct bugs were found and fixed here —
- * don't re-introduce either by "recalibrating" against symptoms of the other:
- *
- * 1. PIXI.HTMLText silently clamps its rendered texture to maxWidth/maxHeight
- *    (default 2024px, in resolution-scaled pixels) and drops content beyond that
- *    with no error — on a high-DPI display this could corrupt/cut a page's text
- *    (mid-sentence) regardless of char budget. Fixed on `docBodyText` directly
- *    (maxWidth/maxHeight raised in `_doUpdateSprites`), not here.
- * 2. The char budget itself: the old "~2200 chars/page" figure was measured
- *    against continuous prose and badly overestimates real multi-paragraph
- *    journal content — each `<p>` (including header-derived ones; see
- *    sanitizeForPixiHtml) gets paragraph spacing the raw-character-count model
- *    doesn't account for, so paragraph-dense text runs out of room much earlier.
- *    BASE_CHARS below is calibrated against a real 11-paragraph/1650-char
- *    Rock-Salt-14pt sample, confirmed (after fixing bug 1) to cleanly fit exactly
- *    6 paragraphs / 899 raw chars on a titled first page — no more, no less.
- *
- * Paragraphs too long for a single page are split at sentence then word boundaries.
- *
- * @param {string} sanitizedHtml - Output of sanitizeForPixiHtml()
- * @param {object} opts
- * @param {string} opts.titleStr  - Title (only on page 1 — reduces usable height)
- * @param {number} opts.docW      - Note width in world units (595)
- * @param {number} opts.docH      - Note height in world units (842)
- * @param {number} opts.fontSize  - Body font size in pt (default 14)
- * @param {string} [opts.font]    - Body font family (defaults to the calibration font)
- * @returns {string[]}
- */
-function splitHtmlIntoDocPages(sanitizedHtml, { titleStr, docW, docH, fontSize, font }) {
-  const MARGIN = Math.round(docW * 0.105);
-  const titleFontSize = Math.round((docW / 595) * 28);
-  const bodyFontSize = Math.round((docW / 595) * Math.max(8, fontSize || 14));
-  const titleAreaHeight = titleFontSize * 3;
-
-  // Usable body heights
-  const firstPageBodyH = docH - MARGIN - (titleStr ? titleAreaHeight + 20 : 0) - MARGIN;
-  const otherPageBodyH = docH - MARGIN * 2;
-
-  // Calibrated at 16 pt against Rock Salt (widthFactor 0.72) — scale inversely with
-  // font size, and inversely with font width relative to the calibration font so a
-  // narrower font (e.g. Arial, 0.55) gets proportionally more characters per page.
-  const BASE_CHARS = 1000; // → 1000 chars/page at 16pt Rock Salt (800 on a titled first page);
-                           // → 1143 chars/page at 14pt Rock Salt (914 on a titled first page)
-  const calibrationFactor = FONTS.find(f => f.name === DOC_PAGE_CALIBRATION_FONT)?.widthFactor ?? 0.72;
-  const fontFactor = FONTS.find(f => f.name === font)?.widthFactor ?? calibrationFactor;
-  const widthAdjust = calibrationFactor / fontFactor;
-  const scale = (16 / bodyFontSize) * widthAdjust;
-  const charsPerPage   = Math.round(BASE_CHARS * scale);
-  // First page: title adds visual weight at the top — use 80% to leave breathing room
-  // at the bottom rather than the bare height ratio (~85.5%).
-  const charsFirstPage = titleStr
-    ? Math.round(charsPerPage * 0.80)
-    : charsPerPage;
-
-  // Extract <p>…</p> blocks as atomic chunks
-  const rawChunks = [];
-  const pRegex = /<p[^>]*>[\s\S]*?<\/p>/gi;
-  let lastIdx = 0, pm;
-  while ((pm = pRegex.exec(sanitizedHtml)) !== null) {
-    const before = sanitizedHtml.slice(lastIdx, pm.index).trim();
-    if (before) rawChunks.push(before);
-    rawChunks.push(pm[0]);
-    lastIdx = pm.index + pm[0].length;
-  }
-  const tail = sanitizedHtml.slice(lastIdx).trim();
-  if (tail) rawChunks.push(tail);
-  if (rawChunks.length === 0) return [sanitizedHtml];
-
-  // Split a paragraph whose char count alone exceeds maxChars.
-  // Splits at sentence boundaries (". Capital") first, then at words.
-  function splitPara(paraHtml, maxChars) {
-    const match = paraHtml.match(/^(<p[^>]*>)([\s\S]*?)(<\/p>)$/i);
-    if (!match) return [paraHtml];
-    const [, open, inner, close] = match;
-
-    const bySentence = inner.split(/(?<=[.!?])\s+(?=[A-Z"'<(])/);
-    const parts = bySentence.length > 1 ? bySentence : inner.split(/\s+/);
-    if (parts.length <= 1) return [paraHtml];
-
-    const result = [];
-    let current = [];
-    for (const part of parts) {
-      current.push(part);
-      if ((open + current.join(' ') + close).length > maxChars && current.length > 1) {
-        current.pop();
-        result.push(open + current.join(' ') + close);
-        current = [part];
-      }
-    }
-    if (current.length > 0) result.push(open + current.join(' ') + close);
-    return result.length > 0 ? result : [paraHtml];
-  }
-
-  // Pre-expand any paragraph that alone exceeds a full page
-  const chunks = [];
-  for (const chunk of rawChunks) {
-    if (chunk.length > charsPerPage) {
-      chunks.push(...splitPara(chunk, charsPerPage));
-    } else {
-      chunks.push(chunk);
-    }
-  }
-
-  // Fill pages — split mid-paragraph when a chunk straddles a page boundary
-  const pages = [];
-  let pageStart = 0;
-  let isFirst = true;
-
-  while (pageStart < chunks.length) {
-    const limit = isFirst ? charsFirstPage : charsPerPage;
-    let i = pageStart;
-    let running = 0;
-
-    while (i < chunks.length) {
-      const chunkLen = chunks[i].length;
-      if (running + chunkLen > limit) {
-        // This chunk straddles the boundary. Try to split it so the fitting
-        // portion stays on this page and the overflow goes to the next.
-        const remaining = limit - running;
-        if (remaining > 100 && chunks[i].match(/^<p/i)) {
-          const sub = splitPara(chunks[i], remaining);
-          if (sub.length > 1) {
-            // Replace the chunk in-place: first sub goes on this page, rest next
-            chunks.splice(i, 1, ...sub);
-            // Include the first sub-chunk on this page
-            running += chunks[i].length;
-            i++;
-          }
-        }
-        break;
-      }
-      running += chunkLen;
-      i++;
-    }
-
-    if (i === pageStart) i = pageStart + 1; // always at least one chunk per page
-    pages.push(chunks.slice(pageStart, i).join(''));
-    pageStart = i;
-    isFirst = false;
-  }
-
-  return pages.length > 0 ? pages : [sanitizedHtml];
-}
-
 /**
  * Creates a Document Note from a text-type Journal Page.
  * Title comes from the page name; body preserves bold/italic/alignment as PIXI.HTMLText markup.
@@ -1140,7 +953,7 @@ export async function createDocNoteFromPage(page, background = "parchment") {
   const scene = canvas.scene;
   if (!scene) { ui.notifications.error("Cannot create note: No active scene."); return; }
 
-  const body = sanitizeForPixiHtml(page.text?.content || "");
+  const body = cleanDocHtml(page.text?.content || "");
   const sceneScale = getEffectiveScale();
   const viewCenter = canvas.stage.pivot;
   const { width: docW, height: docH } = getNoteDimensions("document");
@@ -1148,10 +961,10 @@ export async function createDocNoteFromPage(page, background = "parchment") {
   const titleStr = page.name || "";
   const textColor = getDefaultInk();
   // Notes created here don't set a per-note font override, so they render with
-  // whatever the global default is — the pagination budget needs to match that.
+  // whatever the global default is — the pages are measured in that font.
   const font = game.settings.get(MODULE_ID, "font");
 
-  const pageTexts = splitHtmlIntoDocPages(body, { titleStr, docW, docH, fontSize, font });
+  const pageTexts = await paginateDocHtml(body, { width: docW, height: docH, fontSize, font, title: titleStr });
 
   if (pageTexts.length <= 1) {
     // Single page — original behaviour, opens edit dialog
@@ -1175,14 +988,20 @@ export async function createDocNoteFromPage(page, background = "parchment") {
     return;
   }
 
-  // Multiple pages — lay them out in a horizontal row centred on the viewport
-  const spacing = 40;
-  const totalWidth = docW * pageTexts.length + spacing * (pageTexts.length - 1);
-  const startX = viewCenter.x - (totalWidth * sceneScale) / 2;
+  // Multiple pages — lay them out in a horizontal row centred on the viewport. The row stays
+  // on the canvas, its pages overlapping if they must: core stops notes at the canvas edge,
+  // which would stack the last pages exactly on top of each other.
+  const room = Math.max(0, canvas.dimensions.width - docW);
+  const step = Math.min(docW + 40, room / (pageTexts.length - 1));
+  const rowWidth = step * (pageTexts.length - 1);
+  const startX = Math.clamp(viewCenter.x - (rowWidth + docW) / 2, 0, room - rowWidth);
   const startY = viewCenter.y - (docH * sceneScale) / 2;
 
+  // Only the first page shows the title; the name tells the pages apart in the edit window
+  // and the sidebar, and `page` keeps the number when a page is renamed.
   const createDataArray = pageTexts.map((pageText, idx) => buildNoteCreateData({
-    x: startX + idx * (docW + spacing),
+    name: `${titleStr} ${idx + 1}/${pageTexts.length}`.trim(),
+    x: startX + idx * step,
     y: startY,
     width: docW, height: docH,
     fillColor: "#000000",
@@ -1190,6 +1009,7 @@ export async function createDocNoteFromPage(page, background = "parchment") {
     flags: {
       type: "document",
       title: idx === 0 ? titleStr : "",
+      page: `${idx + 1}/${pageTexts.length}`,
       text: pageText,
       docBackground: background,
       textColor,

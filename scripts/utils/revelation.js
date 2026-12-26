@@ -260,14 +260,13 @@ export function nextReveal(region) {
 }
 
 /**
- * The level to view to see a region: undefined when it's on the level already viewed (or
- * the scene has no levels), else its lowest level.
+ * The level to view to see a region or a note: undefined when it's on the level already
+ * viewed or on every level, else its lowest level.
  */
 export function levelToView(region) {
   const scene = region.parent;
-  if (scene === canvas.scene && onViewedLevel(region)) return undefined;
-  const level = scene.levels?.sorted?.find(l => region.includedInLevel?.(l.id));
-  return level && level.id !== canvas.level?.id ? level.id : undefined;
+  if (!region.levels?.size || (scene === canvas.scene && onViewedLevel(region))) return undefined;
+  return scene.levels?.sorted?.find(l => region.includedInLevel?.(l.id))?.id;
 }
 
 /**

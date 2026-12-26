@@ -731,6 +731,16 @@ body.investigation-board-mode .drawing:not([data-investigation-note='true']) {
   position: relative;
 }
 
+/* The current choice, next to a submenu's name */
+.ib-menu-value {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: #a3a297;
+}
+
 .ib-submenu {
   display: none;
   position: absolute;
@@ -747,6 +757,25 @@ body.investigation-board-mode .drawing:not([data-investigation-note='true']) {
 
 .ib-has-submenu:hover > .ib-submenu {
   display: block;
+}
+
+.ib-submenu {
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
+}
+
+.ib-submenu.ib-submenu-left {
+  left: auto;
+  right: 100%;
+}
+
+/* A submenu only shows while its parent is hovered: its items keep their own colours */
+.ib-submenu .ib-context-menu-item:not(:hover, .ib-active) {
+  color: #f0f0e0;
+}
+
+.ib-submenu .ib-context-menu-item:not(:hover, .ib-active) i {
+  color: #7a7971;
 }
 
 /* ========================= */
@@ -2570,6 +2599,12 @@ body.investigation-board-mode .drawing:not([data-investigation-note='true']) {
   border-color: var(--ib-accent-strong);
 }
 
+.ib-batch-edit-content .ib-batch-buttons .ib-batch-apply-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  pointer-events: none;
+}
+
 .ib-batch-edit-content .ib-batch-buttons .ib-batch-apply-btn:hover {
   background: var(--ib-accent);
 }
@@ -2679,6 +2714,7 @@ body.investigation-board-mode .drawing:not([data-investigation-note='true']) {
   text-align: center;
 }
 .ib-case-empty i { font-size: 32px; }
+.ib-case-empty[hidden] { display: none; }
 
 .ib-case-group {
   border-radius: 4px;

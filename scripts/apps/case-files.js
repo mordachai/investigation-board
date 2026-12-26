@@ -84,6 +84,7 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
       makeGroupMacros: CaseFiles.#onMakeGroupMacros,
       importFiles: CaseFiles.#onImport,
       setSort: CaseFiles.#onSetSort,
+      toggleUndiscovered: CaseFiles.#onToggleUndiscovered,
       setTab: CaseFiles.#onSetTab,
       ...MAPS_ACTIONS,
       ...REALITIES_ACTIONS,
@@ -123,6 +124,8 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Whether "Ungrouped" is collapsed — not a real group, so local to this window. */
   #ungroupedCollapsed = false;
   #filter = "";
+  /** Clues tab: only list what players haven't fully discovered. */
+  #undiscoveredOnly = false;
   #focusAfterRender = null;
 
   /** The open tab ("clues" | "maps" | "realities"); the last one used is reopened. */
@@ -204,6 +207,7 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
       empty: entries.length === 0 && groups.length === 0,
       anyRevealed: entries.some(e => e.revealed),
       filter: this.#filter,
+      undiscoveredOnly: this.#undiscoveredOnly,
     };
   }
 
@@ -315,8 +319,10 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
 
   #applyFilter() {
     const q = this.#filter.trim().toLowerCase();
+    const only = this.#undiscoveredOnly && this.#tab === "clues";
     for (const row of this.element.querySelectorAll(".ib-case-entry")) {
-      row.hidden = !!q && !row.dataset.search.includes(q);
+      const discovered = row.classList.contains("is-revealed") && !row.classList.contains("is-partial");
+      row.hidden = (!!q && !row.dataset.search.includes(q)) || (only && discovered);
     }
     // Alternate Scenes cards: a card whose name matches shows every scene, else only matching scenes.
     for (const card of this.element.querySelectorAll(".ib-sight[data-search]")) {
@@ -337,8 +343,13 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
     for (const sec of this.element.querySelectorAll(".ib-case-group")) {
       const name = sec.querySelector(".ib-case-group-name")?.value ?? sec.dataset.search ?? "";
       const anyRow = sec.querySelector(".ib-case-entry:not([hidden])");
-      sec.classList.toggle("is-filtered-out", !!q && !anyRow && !name.toLowerCase().includes(q));
+      // An empty group stays in the "not discovered" list: it's where new clues get dropped
+      const keep = q ? name.toLowerCase().includes(q) : !only || !sec.querySelector(".ib-case-entry");
+      sec.classList.toggle("is-filtered-out", !anyRow && !keep);
     }
+    const allDone = this.element.querySelector(".ib-case-all-done");
+    if (allDone) allDone.hidden = !only || !!q || !this.element.querySelector(".ib-case-entry")
+      || !!this.element.querySelector(".ib-case-entry:not([hidden])");
     this.element.querySelectorAll("textarea").forEach(t => this.#autosize(t));
   }
 
@@ -436,6 +447,11 @@ export class CaseFiles extends HandlebarsApplicationMixin(ApplicationV2) {
     const tab = target.dataset.tab;
     if (!TABS.some(t => t.id === tab) || tab === this.#tab) return;
     this.#tab = CaseFiles.#lastTab = tab;
+    this.render();
+  }
+
+  static #onToggleUndiscovered() {
+    this.#undiscoveredOnly = !this.#undiscoveredOnly;
     this.render();
   }
 

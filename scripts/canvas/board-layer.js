@@ -226,6 +226,7 @@ export class BoardLayer extends DrawingsLayer {
       const d = object._pasteObject(offset, { hidden, snap, cut: false });
       const copy = object.document.clone(d, { parent: canvas.scene, discardInvalidEmbedded: true }).toObject();
       delete copy._id;
+      if (object.scene !== canvas.scene) delete copy.levels;   // onto the level being viewed
       // A copy starts unconnected (its targets are the originals' targets).
       if (copy.flags?.[MODULE_ID]) copy.flags[MODULE_ID].connections = [];
       return copy;
@@ -383,6 +384,12 @@ function makeDrawingTab(Base) {
 export function registerBoardLayer() {
   CONFIG.Canvas.layers[BOARD_LAYER] = { layerClass: BoardLayer, group: "interface" };
   CONFIG.Canvas.layers.drawings.layerClass = makeDrawingsLayer(CONFIG.Canvas.layers.drawings.layerClass);
+  // Core's cut & paste keeps the old scene's levels: in another scene, notes go on the viewed one
+  Hooks.on("pasteDrawing", (objects, data, { cut } = {}) => {
+    if (!cut || objects[0]?.scene === canvas.scene) return;
+    const levels = canvas.level && canvas.scene.levels?.size > 1 ? [canvas.level.id] : [];
+    for (const d of data) if (d.flags?.[MODULE_ID]?.type) d.levels = [...levels];
+  });
   const sidebar = CONFIG.Drawing.sidebar;
   if (sidebar?.applicationClass) sidebar.applicationClass = makeDrawingTab(sidebar.applicationClass);
 

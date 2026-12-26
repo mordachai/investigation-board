@@ -44,6 +44,18 @@ export class CustomDrawingSheet extends DrawingConfig {
     this.previewSound = null;
   }
 
+  /** "Document: Lighthouse 2/5" instead of core's "Drawing: …". */
+  get title() {
+    const flags = this.document.flags?.[MODULE_ID];
+    if (!flags?.type) return super.title;
+    const label = flags.type === "media" ? (mediaModeOf(flags) === "video" ? "Video Note" : "Audio Note")
+      : NOTE_TYPE_LABELS[flags.type];
+    const kind = label.replace(/ Note$/, "");
+    const name = (this.document.name ?? "").replace(/\s+/g, " ").trim();
+    if (!name || name === label || name === NOTE_TYPE_LABELS[flags.type]) return kind;
+    return `${kind}: ${name.length > 40 ? `${name.slice(0, 39).trimEnd()}…` : name}`;
+  }
+
   /**
    * Override _canRender to allow all users to open this sheet for investigation board notes.
    * This bypasses Foundry's default permission check.
@@ -163,10 +175,10 @@ export class CustomDrawingSheet extends DrawingConfig {
     // Get connections and format them for display
     const connections = this.document.flags[MODULE_ID]?.connections || [];
     const formattedConnections = connections.map((conn, index) => {
-      const targetDrawing = getBoardLayer()?.get(conn.targetId);
+      const target = this.document.parent?.drawings.get(conn.targetId);   // may be on another level
       let targetLabel = 'Unknown Note';
-      if (targetDrawing) {
-        const targetData = targetDrawing.document.flags[MODULE_ID];
+      if (target) {
+        const targetData = target.flags[MODULE_ID];
         if (targetData) {
           const typeLabels = {
             sticky: 'Sticky Note',
@@ -863,7 +875,11 @@ export class CustomDrawingSheet extends DrawingConfig {
           // instead of showing raw IDs. Handout/pin have no text field, so fall back
           // to the type label.
           if (noteType === 'document' || noteType === 'list') {
-            updates.name = plainText(data.title).trim() || NOTE_TYPE_LABELS[noteType];
+            // A page of a longer document keeps its number, and without a title its name
+            const title = plainText(data.title).trim();
+            const page = this.document.flags[MODULE_ID].page;
+            updates.name = title ? (page ? `${title} ${page}` : title)
+              : page ? this.document.name : NOTE_TYPE_LABELS[noteType];
           } else if (noteType === 'handout' || noteType === 'pin') {
             updates.name = NOTE_TYPE_LABELS[noteType];
           } else {

@@ -39,7 +39,8 @@ import {
   createHandoutNoteFromImage,
   createNoteFromEntry,
   importFolderAsNotes,
-  importPlaylistAsNotes
+  importPlaylistAsNotes,
+  noteName
 } from "./utils/creation-utils.js";
 
 // v13 namespaced imports
@@ -505,6 +506,33 @@ Hooks.on("preCreateDrawing", (drawing, data, options, userId) => {
 });
 
 
+/**
+ * Open a note's edit dialog next to the note: on its right, else on its left, between
+ * the toolbar and the sidebar so neither gets covered.
+ * @param {DrawingDocument} drawing
+ */
+async function _openSheetBeside(drawing) {
+  const gap = 20;
+  const { x, y, shape } = drawing;
+  const a = canvas.clientCoordinatesFromCanvas({ x, y });
+  const b = canvas.clientCoordinatesFromCanvas({ x: x + shape.width, y: y + shape.height });
+  const min = (document.querySelector("#scene-controls")?.getBoundingClientRect().right ?? 0) + 10;
+  const end = document.querySelector("#sidebar")?.getBoundingClientRect().left || window.innerWidth;
+  const place = (width, height) => {
+    const max = end - width - 10;
+    let left = b.x + gap;
+    if (left > max && a.x - gap - width >= min) left = a.x - gap - width;
+    return {
+      left: Math.max(min, Math.min(left, max)),
+      top: Math.max(10, Math.min(a.y, window.innerHeight - height - 10)),
+    };
+  };
+  const { sheet } = drawing;
+  await sheet.render(true, { position: place(480, 520) });
+  // Its real size is known once it's drawn
+  if (sheet.element) sheet.setPosition(place(sheet.element.offsetWidth, sheet.element.offsetHeight));
+}
+
 // Opens the edit dialog for whoever created the note
 Hooks.on("createDrawing", (drawing, options, userId) => {
   // Check if this is an investigation board note
@@ -517,23 +545,8 @@ Hooks.on("createDrawing", (drawing, options, userId) => {
   // If this is the user who created the note, open the edit dialog
   if (requesterId === game.user.id && !options.skipAutoOpen) {
     setTimeout(() => {
-      // Calculate screen position to place dialog below the note
-      const drawingObject = getBoardLayer()?.get(drawing.id);
-      if (drawingObject) {
-        const bounds = drawingObject.getBounds();
-        // bounds are in screen coordinates (pixels)
-        const top = bounds.bottom + 20; // 20px padding below the note
-        const left = bounds.left + (bounds.width / 2) - 200; // Center horizontally (sheet width is 400)
-        
-        drawing.sheet.render(true, {
-          position: {
-            top: Math.max(0, top),
-            left: Math.max(0, left)
-          }
-        });
-      } else {
-        drawing.sheet.render(true);
-      }
+      if (getBoardLayer()?.get(drawing.id)) _openSheetBeside(drawing);
+      else drawing.sheet.render(true);
     }, 250);
   }
 
@@ -549,6 +562,12 @@ Hooks.on("preUpdateDrawing", (drawing, changes, options, userId) => {
   // Check if this is an investigation board note
   const noteData = drawing.flags?.[MODULE_ID];
   if (!noteData?.type) return true;
+
+  // The name follows the text, whoever changes it
+  const newFlags = changes.flags?.[MODULE_ID];
+  if (newFlags?.text !== undefined && changes.name === undefined && !["document", "list"].includes(newFlags.type ?? noteData.type)) {
+    changes.name = noteName({ ...noteData, ...newFlags });
+  }
 
   // If user is GM or has owner permission, allow normal update
   if (game.user.isGM || drawing.testUserPermission(game.user, "OWNER")) {
@@ -633,7 +652,8 @@ Hooks.on("updateDrawing", async (drawing, changes, options, userId) => {
 
   // Redraw connection lines when position, shape, or connections change
   // Also refresh pins when hidden state changes (pins live in pinsContainer, outside the placeable hierarchy)
-  if (changes.x !== undefined || changes.y !== undefined || flagsChanged || shapeChanged || changes.hidden !== undefined) {
+  if (changes.x !== undefined || changes.y !== undefined || flagsChanged || shapeChanged || changes.hidden !== undefined
+    || changes.levels !== undefined) {
     requestGlobalRedraw();
   }
 });

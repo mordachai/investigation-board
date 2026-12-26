@@ -82,6 +82,15 @@ export async function collaborativeUpdate(drawingId, updateData, sceneId = null)
 }
 
 /**
+ * A new note goes on the Scene Level its creator is viewing, unless its data already says
+ * where (a copy, an undo, a converted pin). No levels = every level, and scenes with one level keep that.
+ */
+function onCreatorsLevel(createData, scene) {
+  if (createData.levels || scene !== canvas.scene || !canvas.level || !(scene.levels?.size > 1)) return createData;
+  return { ...createData, levels: [canvas.level.id] };
+}
+
+/**
  * Creates a drawing document, using socket communication if the user doesn't have permission.
  * @param {object} createData - The data for the new drawing
  * @param {object} options - Options for the creation
@@ -91,6 +100,7 @@ export async function collaborativeUpdate(drawingId, updateData, sceneId = null)
 export async function collaborativeCreate(createData, options = {}, sceneId = null) {
   const scene = sceneId ? game.scenes.get(sceneId) : canvas.scene;
   if (!scene) return [];
+  createData = onCreatorsLevel(createData, scene);
 
   // Inject flag to identify this as a tool-initiated creation
   const createOptions = { ...options, ibCreation: true };
@@ -140,6 +150,7 @@ export async function collaborativeCreate(createData, options = {}, sceneId = nu
 export async function collaborativeCreateMany(createDataArray, options = {}, sceneId = null) {
   const scene = sceneId ? game.scenes.get(sceneId) : canvas.scene;
   if (!scene) return [];
+  createDataArray = createDataArray.map(d => onCreatorsLevel(d, scene));
 
   // Inject flag to identify this as a tool-initiated creation
   const createOptions = { ...options, ibCreation: true };
